@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
 import threading
 import time
@@ -93,6 +94,22 @@ def make_handler(root: Path) -> type[BaseHTTPRequestHandler]:
 
         def do_GET(self) -> None:  # noqa: N802
             parsed = urllib.parse.urlparse(self.path)
+            if parsed.path == "/favicon.ico":
+                icon = (
+                    b'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">'
+                    b'<circle cx="16" cy="16" r="14" fill="#171717"/>'
+                    b'<circle cx="16" cy="16" r="10" fill="none" stroke="#E0A43A" stroke-width="2"/>'
+                    b'<circle cx="16" cy="16" r="4" fill="#E0A43A"/>'
+                    b"</svg>"
+                )
+                self.send_response(HTTPStatus.OK)
+                self.send_header("Content-Type", "image/svg+xml")
+                self.send_header("Cache-Control", "max-age=86400")
+                self.send_header("Content-Length", str(len(icon)))
+                self.end_headers()
+                self.wfile.write(icon)
+                return
+
             if parsed.path in ("/", "/index.html"):
                 body = DASHBOARD_HTML.encode("utf-8")
                 self.send_response(HTTPStatus.OK)
@@ -172,7 +189,8 @@ def make_handler(root: Path) -> type[BaseHTTPRequestHandler]:
 
 def start_server(root: Path, *, host: str = "127.0.0.1", port: int = 8765) -> ThreadingHTTPServer:
     """Create and bind the live dashboard server."""
-    ThreadingHTTPServer.allow_reuse_address = True
+    # On Windows, SO_REUSEADDR lets a second server shadow an already-bound port.
+    ThreadingHTTPServer.allow_reuse_address = os.name != "nt"
     server = ThreadingHTTPServer((host, port), make_handler(root))
     server.daemon_threads = True
     return server
