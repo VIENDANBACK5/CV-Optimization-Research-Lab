@@ -119,27 +119,13 @@ def _run_subprocess(
     timeout_sec: int,
     extra_env: dict[str, str],
 ) -> tuple[int, bool, str]:
+    from live_runtime import run_tracked
     env = os.environ.copy()
     env.update(extra_env)
-    try:
-        proc = subprocess.run(
-            cmd,
-            cwd=str(root),
-            stdout=subprocess.PIPE,
-            stderr=subprocess.STDOUT,
-            text=True,
-            encoding="utf-8",
-            errors="replace",
-            timeout=timeout_sec,
-            env=env,
-        )
-        return proc.returncode, False, proc.stdout or ""
-    except subprocess.TimeoutExpired as exc:
-        out = ""
-        if exc.stdout:
-            out = exc.stdout if isinstance(exc.stdout, str) else exc.stdout.decode("utf-8", "replace")
-        out += f"\n[exp_runner] TIMED OUT after {timeout_sec}s\n"
-        return 124, True, out
+    live_log = Path(extra_env["CV_LAB_LIVE_LOG_PATH"]) if extra_env.get("CV_LAB_LIVE_LOG_PATH") else None
+    return run_tracked(cmd, root, source="harness", agent="experiment-coder",
+                       task=Path(extra_env.get("CV_LAB_EXP_DIR", "thí nghiệm")).name,
+                       timeout=timeout_sec, env=env, live_log=live_log)
 
 
 def _sub_seed(cmd: list[str], seed: int | None) -> list[str]:
@@ -332,6 +318,8 @@ def run_experiment(
         m_path = root / m_path
 
     lock_path = root / ".locks" / "gpu_exp.lock"
+    import uuid
+    run_id = uuid.uuid4().hex
     seed_list: list[int | None] = list(seeds) if seeds else [None]
     print(f"exp_runner: waiting for gpu_exp lock ({name}) ...")
     with CrossPlatformLock(lock_path, timeout_sec=float(timeout_sec)):
@@ -352,6 +340,7 @@ def run_experiment(
                 "active_hypothesis": hypothesis or name,
             },
         )
+        log_path.write_text("", encoding="utf-8")
         t0 = time.monotonic()
         all_logs: list[str] = []
         anomalies: list[str] = []
@@ -363,10 +352,14 @@ def run_experiment(
             seed_env = {
                 "CV_LAB_EXP_DIR": str(exp_dir),
                 "CV_LAB_METRICS_PATH": str(m_path),
+                "CV_LAB_LIVE_LOG_PATH": str(log_path),
             }
             if s is not None:
                 seed_env["CV_LAB_SEED"] = str(s)
-                all_logs.append(f"\n=== [exp_runner] seed={s} ===\n")
+                seed_header = f"\n=== [exp_runner] seed={s} ===\n"
+                all_logs.append(seed_header)
+                with log_path.open("a", encoding="utf-8") as live_log:
+                    live_log.write(seed_header)
                 if m_path == (exp_dir / "metrics.json") and m_path.is_file():
                     m_path.unlink()
 
@@ -468,6 +461,8 @@ def run_experiment(
             "command": cmd,
             "eval_command": eval_cmd,
             "seeds": seeds,
+            "run_id": run_id, "is_baseline": is_baseline, "direction": direction,
+            "fair_budget_required": fair_budget,
             "returncode": rc,
             "wall_sec": wall_sec,
             "metric_key": metric_key,
@@ -482,6 +477,12 @@ def run_experiment(
             "metrics": metrics_data,
             "log": str(log_path.relative_to(root)),
         }
+        archive = exp_dir / "runs" / run_id
+        archive.mkdir(parents=True, exist_ok=True)
+        (archive / "run.log").write_text(log_text, encoding="utf-8")
+        atomic_write_json(archive / "metrics.json", metrics_data)
+        record["log"] = str((archive / "run.log").relative_to(root).as_posix())
+        record["metrics_file"] = str((archive / "metrics.json").relative_to(root).as_posix())
         append_jsonl(root / "experiments" / "trajectory.jsonl", record)
         _update_tree(
             root,

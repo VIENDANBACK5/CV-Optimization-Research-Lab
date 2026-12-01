@@ -312,6 +312,7 @@ DASHBOARD_HTML = r"""<!DOCTYPE html>
   }
   .seat-card.RUNNING { border-color: var(--live-green); }
   .seat-card.ERROR { border-color: var(--red); background: #FFF9F8; }
+  .seat-card.STALE { border-color: var(--amber); background: #FFF9EA; }
   .seat-top { display: flex; align-items: center; gap: 6px; font-family: var(--mono); font-size: 0.74rem; font-weight: 600; color: var(--ink); }
   .prog-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
   .seat-prog { font-size: 0.71rem; color: var(--muted); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -518,6 +519,61 @@ DASHBOARD_HTML = r"""<!DOCTYPE html>
   }
 
   footer.site-foot { padding: 28px 0 40px; font-size: 0.8rem; color: var(--muted); display: flex; justify-content: space-between; flex-wrap: wrap; gap: 12px; }
+
+  .overview { display:flex;align-items:center;justify-content:space-between;gap:20px;flex-wrap:wrap;padding:16px 0 24px;border-bottom:1px solid var(--rule); }
+  .overview h1 { font-family:var(--serif);font-size:clamp(26px,3vw,38px);font-weight:400;line-height:1.2; }
+  .overview-sub { color:var(--muted);margin-top:6px;font-size:0.9rem; }
+  .overview-stats { display:flex;gap:18px;flex-wrap:wrap;font-size:0.84rem;color:var(--ink-2); }
+  .priority-band { padding-top:24px; }
+  .sub-head h2 { font-family:var(--serif);font-weight:400;font-size:1.55rem; }
+  .next-action { padding:12px 14px;margin-bottom:14px;background:#F4E3BF;border-left:3px solid var(--amber);border-radius:6px;font-size:0.86rem; }
+  .next-action p + p { margin-top:6px; }
+  .connections-grid { display:grid;grid-template-columns:1fr 1fr;gap:8px; }
+  .connection-card,.gpu-card,.instance-row,.history-row { border:1px solid var(--rule);border-radius:8px;background:var(--raised);padding:12px 14px; }
+  .connection-card { font-size:0.8rem;overflow-wrap:anywhere; }
+  .connection-card p { margin-top:4px;color:var(--muted); }
+  .gpu-card + .gpu-card { margin-top:8px; }
+  .gpu-values { display:flex;gap:18px;flex-wrap:wrap;margin-top:8px;font-family:var(--mono);font-size:0.8rem; }
+  .usage-bar { background:var(--sunk);height:5px;border-radius:3px;margin-top:8px;overflow:hidden; }
+  .usage-bar span { height:100%;background:var(--prog-exp);display:block; }
+  .instance-details { margin-top:20px; }
+  summary { cursor:pointer; }
+  .section-note { margin:10px 0;color:var(--muted);font-size:0.82rem; }
+  .instance-list,.history-list { display:flex;flex-direction:column;gap:8px;max-height:520px;overflow:auto; }
+  .instance-row { display:grid;grid-template-columns:minmax(150px,1fr) 1fr 1fr;gap:12px;align-items:center;font-size:0.82rem; }
+  .instance-row small { color:var(--muted);display:block;overflow-wrap:anywhere; }
+  .history-row { font-size:0.85rem;overflow-wrap:anywhere; }
+  .history-row header { display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:5px; }
+  .history-filters { display:flex;gap:12px;flex-wrap:wrap;margin:14px 0; }
+  .history-filters label { display:flex;flex-direction:column;gap:5px;color:var(--muted);font-size:0.78rem; }
+  .history-filters input,.history-filters select { border:1px solid var(--rule-strong);border-radius:6px;padding:8px 10px;background:white;color:var(--ink);font:inherit;min-height:36px;max-width:100%; }
+  .search-label { flex:1;min-width:min(240px,100%); }
+  .pagination { display:flex;justify-content:space-between;align-items:center;gap:12px;margin-top:14px;font-size:0.8rem;color:var(--muted); }
+  .artifact-list { display:flex;gap:8px;flex-wrap:wrap; }
+  .evidence-link { border:0;background:none;color:var(--blue);font:inherit;text-align:left;text-decoration:underline;text-underline-offset:3px;cursor:pointer;overflow-wrap:anywhere; }
+  .artifact-list .evidence-link { padding:8px 10px;border:1px solid var(--rule);border-radius:6px;background:white;font-size:0.82rem; }
+  .explore-details > summary { max-width:1240px;margin:0 auto;padding:20px 24px;font-size:1rem; }
+  .inspector { width:min(1000px,calc(100vw - 28px));max-height:90vh;margin:auto;border:1px solid var(--rule-strong);border-radius:12px;padding:22px;background:var(--surface);color:var(--ink);overflow:auto; }
+  .inspector::backdrop { background:rgba(0,0,0,.45); }
+  .inspector-head { display:flex;justify-content:space-between;gap:12px;align-items:center;position:sticky;top:-22px;background:var(--surface);padding:10px 0;z-index:2; }
+  .inspector h2 { font-size:1.25rem;overflow-wrap:anywhere; }
+  .evidence-text { white-space:pre-wrap;overflow-wrap:anywhere;font-family:var(--mono);font-size:0.82rem;background:white;padding:16px;border:1px solid var(--rule);border-radius:8px; }
+  .inspector iframe { width:100%;height:65vh;border:1px solid var(--rule);background:white; }
+  .inspector img { display:block;max-width:100%;height:auto;margin:auto; }
+  .detail-grid { display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:14px 0; }
+  .detail-grid > div { padding:12px;background:white;border:1px solid var(--rule);border-radius:8px;overflow-wrap:anywhere; }
+  .cost-table { border-collapse:collapse;width:100%;font-size:0.83rem;margin:16px 0; }
+  .cost-table td,.cost-table th { text-align:left;padding:8px;border-bottom:1px solid var(--rule); }
+  .lb-row { grid-template-columns:28px minmax(160px,1fr) 110px 160px; }
+  @media(max-width:720px) {
+    .connections-grid,.detail-grid { grid-template-columns:1fr; }
+    .instance-row { grid-template-columns:1fr;gap:5px; }
+    .lb-row { grid-template-columns:22px minmax(0,1fr) 110px; }
+    .lb-spark { display:none; }
+    .lb-name { overflow-wrap:anywhere; }
+    .inspector { padding:14px; }
+  }
+
 </style>
 </head>
 <body>
@@ -531,8 +587,11 @@ DASHBOARD_HTML = r"""<!DOCTYPE html>
     <nav class="nav-links">
       <a href="#fleet">Đội agent</a>
       <a href="#workspace">Việc cần làm</a>
-      <a href="#race">Tiến trình</a>
-      <a href="#map">Bản đồ</a>
+      <a href="#results">Kết quả</a>
+      <a href="#history">Lịch sử</a>
+      <a href="#evidence">Bằng chứng</a>
+
+
       <a href="#logs">Nhật ký</a>
     </nav>
     <div class="nav-actions">
@@ -544,18 +603,6 @@ DASHBOARD_HTML = r"""<!DOCTYPE html>
   </div>
 </header>
 
-<div class="ticker">
-  <div class="container ticker-inner">
-    <div class="ticker-msg">
-      <span class="ticker-tag">Mới nhất:</span>
-      <span class="ticker-text" id="tickerText">Đã mở workspace — đang chờ thí nghiệm hoặc sự kiện từ Claude Code.</span>
-    </div>
-    <div class="ticker-meta">
-      <span id="tickerAge">chưa có sự kiện</span>
-      <a href="#map">Xem bản đồ &rarr;</a>
-    </div>
-  </div>
-</div>
 
 <div class="container">
   <div id="demoBanner" class="demo-banner" hidden>MÔ PHỎNG — dữ liệu minh họa, không ghi vào dự án. Chọn “Về dữ liệu thật” để thoát.</div>
@@ -563,7 +610,7 @@ DASHBOARD_HTML = r"""<!DOCTYPE html>
   <div class="activity-strip">
     <div class="pill-bar">
       <span class="live-dot" id="liveDot"></span>
-      <span><strong id="activeCountPill">0</strong> vai trò báo đang chạy</span>
+      <span><strong id="activeCountPill">0</strong> instance có heartbeat</span>
       <span class="divider-v"></span>
       <span id="liveStatusLabel">ĐANG KẾT NỐI</span>
       <span class="divider-v"></span>
@@ -572,45 +619,31 @@ DASHBOARD_HTML = r"""<!DOCTYPE html>
     <div class="status-chips" id="topChips"></div>
   </div>
 
-  <div class="hero">
-    <div>
-      <h1 class="display" id="heroTitle">CV &amp; Opt Lab</h1>
-      <div class="display-sub" id="heroSub">Theo dõi nghiên cứu trực tiếp.</div>
-      <p class="hero-lead" id="heroLead">
-        Theo dõi đội agent nghiên cứu thị giác máy tính và tối ưu hóa: hoạt động, phản biện, điều kiện chuyển pha và kết quả thí nghiệm.
-      </p>
-      <div class="hero-stats">
-        <span><strong id="statSessions">0</strong> lần chạy đã ghi nhận</span>
-        <span>&middot;</span>
-        <span style="display:inline-flex;align-items:center;gap:6px;"><span class="live-dot" style="width:7px;height:7px;"></span><strong id="statActive">0</strong> vai trò báo đang chạy</span>
-        <span>&middot;</span>
-        <span>Tốt nhất <strong id="statBest">chưa có</strong></span>
-      </div>
-      <div class="hero-cta">
-        <a href="#fleet" class="btn btn-dark" style="text-decoration:none;">Theo dõi đội agent</a>
-        <a href="#logs" class="btn" style="text-decoration:none;">Xem ghi chú và nhật ký</a>
-      </div>
-    </div>
 
-    <div>
-      <div class="whispers-head">
-        <span><span class="live-dot" style="width:6px;height:6px;margin-right:5px;"></span>SỰ KIỆN AGENT &middot; TRỰC TIẾP</span>
-        <a href="#fleet">Xem đội agent &rarr;</a>
-      </div>
-      <div class="whispers-list" id="whispersList"></div>
-
-      <div class="mini-map-wrap">
-        <div class="whispers-head" style="margin-bottom:6px;">
-          <span>Cập nhật trên bản đồ</span>
-          <a href="#map">Mở bản đồ &rarr;</a>
-        </div>
-        <div class="mini-map-box">
-          <canvas id="miniMap" class="mini-canvas"></canvas>
-          <div class="mini-map-label" id="miniMapLabel">Chưa có kết quả thí nghiệm</div>
-        </div>
-      </div>
+  <div class="overview">
+    <div><h1 id="heroTitle">CV &amp; Opt Lab</h1><div id="heroSub" class="overview-sub">Theo dõi nghiên cứu</div></div>
+    <div class="overview-stats">
+      <span><strong id="statSessions">0</strong> lần chạy</span>
+      <span><strong id="statActive">0</strong> vai trò đang có việc</span>
+      <span>Tốt nhất <strong id="statBest">chưa có</strong></span>
     </div>
   </div>
+
+  <section class="band priority-band" id="workspace">
+    <div class="workspace-2col">
+      <div>
+        <div class="sub-head"><h2>Việc cần xử lý</h2><span class="chip" id="deskQueueCount"></span></div>
+        <div id="nextAction" class="next-action"></div>
+        <div class="desk-list" id="deskBox"></div>
+      </div>
+      <div>
+        <div class="sub-head"><h2>Kết nối công cụ</h2><button id="probeButton" class="btn" onclick="probeConnections()">Kiểm tra kết nối</button></div>
+        <div id="connectionsBox" class="connections-grid"></div>
+        <div class="sub-head" style="margin-top:20px;"><h2>GPU và VRAM</h2><span id="gpuUpdated" class="sec-sub"></span></div>
+        <div id="gpuBox"></div>
+      </div>
+    </div>
+  </section>
 
   <!-- LIVE FLEET VIEWER (Hub Organism + Inside the Hub) -->
   <section class="band" id="fleet">
@@ -661,34 +694,48 @@ DASHBOARD_HTML = r"""<!DOCTYPE html>
         <div class="hub-feed" id="hubFeed"></div>
       </div>
     </div>
+    <details open class="instance-details">
+      <summary>Phiên và instance · <span id="instanceCounts"></span></summary>
+      <p class="section-note">Heartbeat xác nhận tiến trình do harness quản lý. Hook chỉ xác nhận hoạt động gần nhất; trạng thái cũ được đánh dấu chưa xác nhận.</p>
+      <div id="instancesBox" class="instance-list"></div>
+    </details>
   </section>
 
-  <!-- LEADERBOARD & THE DESK -->
-  <section class="band" id="workspace">
-    <div class="workspace-2col">
-      <div>
-        <div class="sub-head">
-          <h3>Kết quả thí nghiệm</h3>
-          <div class="seg-tabs">
-            <button class="seg-tab active" onclick="setLbMode('all', this)">Tất cả</button>
-            <button class="seg-tab" onclick="setLbMode('keep', this)">Được giữ lại</button>
-          </div>
-        </div>
-        <div style="font-size:0.84rem;color:var(--muted);margin-bottom:10px;" id="lbSubline">Chưa có kết quả thí nghiệm.</div>
-        <div id="leaderboardBox"></div>
-      </div>
-
-      <div>
-        <div class="sub-head">
-          <h3>Việc cần làm</h3>
-          <span class="chip" id="deskQueueCount">0 điều kiện còn thiếu</span>
-        </div>
-        <div style="font-size:0.84rem;color:var(--muted);margin-bottom:10px;">Các điều kiện chuyển pha và nhánh thí nghiệm cần theo dõi.</div>
-        <div class="desk-list" id="deskBox"></div>
+  <section class="band" id="results">
+    <div class="sub-head">
+      <h2>Kết quả so với đối chứng</h2>
+      <div class="seg-tabs">
+        <button class="seg-tab active" onclick="setLbMode('all', this)">Tất cả</button>
+        <button class="seg-tab" onclick="setLbMode('keep', this)">Được giữ lại</button>
       </div>
     </div>
+    <div id="baselineInfo" class="sec-sub"></div>
+    <p id="lbSubline" class="section-note"></p>
+    <div id="leaderboardBox"></div>
+  </section>
+
+  <section class="band" id="history">
+    <div class="sub-head"><h2>Lịch sử đầy đủ</h2><button class="btn" onclick="loadHistory()">Làm mới</button></div>
+    <div class="history-filters">
+      <label>Loại dữ liệu<select id="historyKind" onchange="resetHistory()"><option value="events">Sự kiện agent</option><option value="runs">Lần chạy thí nghiệm</option></select></label>
+      <label>Nguồn<select id="historySource" onchange="resetHistory()"><option value="">Tất cả công cụ</option value="claude">Claude Code</option><option value="codex">Codex CLI</option><option value="antigravity">Antigravity</option><option value="harness">Harness</option><option value="legacy">Chưa có nguồn</option></select></label>
+      <label>Trạng thái<select id="historyStatus" onchange="resetHistory()"><option value="">Tất cả trạng thái</option><option value="RUNNING">Đang chạy</option><option value="ERROR">Có lỗi</option><option value="DONE">Hoàn tất</option><option value="IDLE">Đang rảnh</option><option value="KEEP">Giữ lại</option><option value="DISCARD">Loại bỏ do lỗi</option><option value="DISCARD_NO_GAIN">Không cải thiện</option></select></label>
+      <label class="search-label">Tìm kiếm<input id="historyQuery" type="search" placeholder="Nhiệm vụ, phiên, thí nghiệm, commit..." oninput="scheduleHistory()"></label>
+    </div>
+    <div id="historyBox" class="history-list"></div>
+    <div class="pagination"><button id="historyPrev" class="btn" onclick="changeHistoryPage(-1)">Trang trước</button><span id="historyCount" role="status"></span><button id="historyNext" class="btn" onclick="changeHistoryPage(1)">Trang sau</button></div>
+  </section>
+
+  <section class="band" id="evidence">
+    <div class="sub-head"><h2>Bằng chứng và tài liệu</h2><button class="btn" onclick="loadArtifacts()">Làm mới</button></div>
+    <div class="history-filters"><label class="search-label">Tìm tệp<input id="artifactQuery" type="search" placeholder="Proposal, phản biện, metrics, log, hình, PDF..." oninput="scheduleArtifacts()"></label></div>
+    <div id="artifactList" class="artifact-list"></div>
+    <div class="pagination"><button id="artifactPrev" class="btn" onclick="changeArtifactPage(-1)">Trang trước</button><span id="artifactCount"></span><button id="artifactNext" class="btn" onclick="changeArtifactPage(1)">Trang sau</button></div>
   </section>
 </div>
+
+<details class="explore-details" id="phaseDetails">
+  <summary>Tiến trình 9 pha · <span id="stageBrief">Tiếp nhận</span></summary>
 
 <!-- DARK SECTION 1: THE RACE -->
 <section class="dark-race" id="race">
@@ -707,6 +754,8 @@ DASHBOARD_HTML = r"""<!DOCTYPE html>
   </div>
 </section>
 
+</details>
+<details class="explore-details" id="mapDetails"><summary>Khám phá bản đồ nghiên cứu</summary>
 <!-- DARK SECTION 2: LIVING RESEARCH MAP -->
 <section class="dark-map" id="map">
   <div class="container">
@@ -727,7 +776,7 @@ DASHBOARD_HTML = r"""<!DOCTYPE html>
         <span class="leg-item"><span style="width:9px;height:9px;border-radius:50%;border:1.5px solid #C2412D;display:inline-block;"></span> loại bỏ / không thông qua</span>
         <span class="leg-item"><span style="width:9px;height:9px;border-radius:50%;border:2px solid #5B9BFF;background:#5B9BFF;display:inline-block;"></span> nhiều seed / đã tích hợp</span>
       </div>
-      <div class="map-inset"><canvas id="mapInset"></canvas></div>
+
       <div class="map-controls">
         <button class="map-btn" aria-label="Phóng to bản đồ" onclick="zoomMap(1.22)">+</button>
         <button class="map-btn" aria-label="Thu nhỏ bản đồ" onclick="zoomMap(0.82)">&minus;</button>
@@ -740,11 +789,12 @@ DASHBOARD_HTML = r"""<!DOCTYPE html>
     </details>
   </div>
 </section>
+</details>
 
 <div class="container">
   <div class="summary-strip" id="summaryStrip">
-    <div><div class="sum-num" id="sumKeep">0</div><div class="sum-lbl">lần chạy được giữ lại</div></div>
-    <div><div class="sum-num" id="sumDiscard">0</div><div class="sum-lbl">lần chạy bị loại bỏ</div></div>
+    <div><div class="sum-num" id="sumKeep">0</div><div class="sum-lbl">lần chạy được giữ lại · toàn dự án</div></div>
+    <div><div class="sum-num" id="sumDiscard">0</div><div class="sum-lbl">lần chạy bị loại bỏ · toàn dự án</div></div>
     <div><div class="sum-num" id="sumDebate">0</div><div class="sum-lbl">vòng phản biện hiển thị</div></div>
   </div>
 
@@ -770,6 +820,19 @@ DASHBOARD_HTML = r"""<!DOCTYPE html>
   </footer>
 </div>
 
+
+<dialog id="evidenceDialog" class="inspector" aria-labelledby="evidenceTitle">
+  <div class="inspector-head"><h2 id="evidenceTitle">Bằng chứng</h2><button class="btn" onclick="closeInspector('evidenceDialog')">Đóng</button></div>
+  <div id="evidenceMeta" class="section-note"></div>
+  <pre id="evidenceText" class="evidence-text"></pre>
+  <div id="evidenceMedia"></div>
+  <button id="evidenceMore" class="btn" onclick="loadMoreEvidence()" hidden>Đọc tiếp</button>
+</dialog>
+<dialog id="runDialog" class="inspector" aria-labelledby="runTitle">
+  <div class="inspector-head"><h2 id="runTitle">Chi tiết lần chạy</h2><button class="btn" onclick="closeInspector('runDialog')">Đóng</button></div>
+  <div id="runDetails"></div>
+</dialog>
+<script src="/dashboard-ops.js"></script>
 <script>
 const STAGES = ["intake","lit_review","gap_analysis","method","critic_gate","baseline","experimenting","paper_writing","done"];
 const STAGE_NAMES = ["Tiếp nhận", "Tổng quan tài liệu", "Phân tích khoảng trống", "Xây dựng phương pháp", "Phản biện phương pháp", "Tái lập đối chứng", "Thực nghiệm", "Viết bài và kiểm tra", "Hoàn tất"];
@@ -780,13 +843,14 @@ const AGENT_NAMES = {
 };
 const STATUS_NAMES = {
   RUNNING: "Đang chạy", IDLE: "Đang rảnh", DONE: "Hoàn tất", ERROR: "Có lỗi", LOG: "Sự kiện",
-  KEEP: "Giữ lại", DISCARD: "Loại bỏ", LANDED: "Đã tích hợp", ACTIVE: "Đang thử", PENDING: "Đang chờ",
+  KEEP: "Giữ lại", DISCARD: "Loại bỏ", DISCARD_NO_GAIN: "Không cải thiện", LANDED: "Đã tích hợp", ACTIVE: "Đang thử", PENDING: "Đang chờ",
   GO: "Thông qua", "NO-GO": "Không thông qua", pending: "Đang chờ", passed: "Đạt", failed: "Không đạt",
   idle: "Đang rảnh", running: "Đang chạy", PRESENT: "Có tệp, chưa xác minh", MISSING: "Chưa có tệp"
 };
 const EVENT_NAMES = {
   SessionStart: "Bắt đầu phiên", SessionEnd: "Kết thúc phiên", PreInvocation: "Bắt đầu lượt xử lý", SubagentStart: "Khởi chạy agent",
   StageDispatch: "Giao việc theo pha", StageFinish: "Kết thúc công việc", AntigravityHandoff: "Bàn giao sang Antigravity",
+  ProcessStart: "Tiến trình bắt đầu", ProcessEnd: "Tiến trình kết thúc", Heartbeat: "Nhịp xác nhận tiến trình",
   SubagentStop: "Kết thúc agent", SubagentDispatch: "Giao việc", PreToolUse: "Đang dùng công cụ",
   PostToolUse: "Đã dùng công cụ", Stop: "Kết thúc lượt", ExperimentStart: "Bắt đầu thí nghiệm",
   ExperimentEnd: "Kết thúc thí nghiệm", StageRoute: "Chuyển hướng pha", StageAdvance: "Chuyển pha",
@@ -898,12 +962,12 @@ async function refreshSnapshot() {
 
 function toggleSeatFocus(id) {
   focusedSeat = (focusedSeat === id) ? null : id;
-  if (lastSnap) { renderWhispersAndHub(lastSnap); renderOrganism(lastSnap); }
+  if (lastSnap) { renderWhispersAndHub(lastSnap); renderOrganism(lastSnap); renderInstances(lastSnap); }
 }
 
 function clearSeatFocus() {
   focusedSeat = null;
-  if (lastSnap) { renderWhispersAndHub(lastSnap); renderOrganism(lastSnap); }
+  if (lastSnap) { renderWhispersAndHub(lastSnap); renderOrganism(lastSnap); renderInstances(lastSnap); }
 }
 
 function esc(s) {
@@ -923,7 +987,7 @@ function setLbMode(m, el) {
   lbMode = m;
   document.querySelectorAll(".seg-tab").forEach(b => b.classList.remove("active"));
   if (el) el.classList.add("active");
-  if (lastSnap) renderLeaderboard(lastSnap.trajectory || [], lastSnap.state || {});
+  if (lastSnap) renderLeaderboard((lbMode === "keep" ? lastSnap.leaderboard_kept : lastSnap.leaderboard) || lastSnap.trajectory || [], lastSnap.state || {});
 }
 
 async function copyCmd() {
@@ -963,7 +1027,7 @@ function renderTopAndHero(snap) {
   const running = seats.filter(s => s.status === "RUNNING");
 
   document.getElementById("navStage").textContent = stageName(st.stage);
-  document.getElementById("activeCountPill").textContent = String(running.length);
+  document.getElementById("activeCountPill").textContent = String((snap.fleet?.instance_list || []).filter(i => i.health === 'alive').length);
   document.getElementById("statActive").textContent = String(running.length);
   document.getElementById("statSessions").textContent = String(snap.trajectory_total ?? traj.length);
   document.getElementById("statBest").textContent = st.best_value !== null && st.best_value !== undefined
@@ -982,17 +1046,6 @@ function renderTopAndHero(snap) {
   const integrity = snap.eval_integrity || {};
   document.getElementById("coreDisc").textContent = st.eval_locked ? (integrity.ok === true ? "ĐÃ KHÓA" : "CẦN XEM") : "CHƯA KHÓA";
 
-  const latestEv = (snap.events || [])[0];
-  if (latestEv) {
-    document.getElementById("tickerText").textContent =
-      `[${agentName(latestEv.agent)}] ${eventName(latestEv.event_type)}${latestEv.task ? " — " + latestEv.task : ""}${latestEv.detail ? " (" + latestEv.detail + ")" : ""}`;
-    document.getElementById("tickerAge").textContent = relAge(latestEv.ts);
-  }
-  else {
-    document.getElementById("tickerText").textContent = "Chưa có sự kiện từ agent hoặc thí nghiệm.";
-    document.getElementById("tickerAge").textContent = "đang chờ";
-  }
-
   document.getElementById("topChips").innerHTML = [
     `<span class="chip ${st.eval_locked ? (integrity.ok === true ? 'checked' : 'refuted') : 'conjecture'}">${st.eval_locked ? (integrity.ok === true ? 'Khóa SHA-256 còn nguyên vẹn' : 'Cần kiểm tra khóa đánh giá') : 'Chưa khóa đánh giá'}</span>`,
     `<span class="chip ${st.gate_decision === 'GO' ? 'checked' : (st.gate_decision === 'NO-GO' ? 'refuted' : 'conjecture')}">Phản biện: ${esc(statusName(st.gate_decision))}</span>`,
@@ -1002,74 +1055,23 @@ function renderTopAndHero(snap) {
 }
 
 function renderWhispersAndHub(snap) {
-  const events = snap.events || [];
-  const deb = snap.debate || {};
-  const wEl = document.getElementById("whispersList");
-  const hEl = document.getElementById("hubFeed");
+  const events = (snap.events || []).filter(e => !focusedSeat || e.agent === focusedSeat);
+  const rounds = (snap.debate?.rounds || []).filter(() => !focusedSeat || ["critic-gate", "codex-reviewer"].includes(focusedSeat));
   const clearBtn = document.getElementById("hubFilterClear");
-  if (clearBtn) {
-    if (focusedSeat) {
-      clearBtn.style.display = "inline-flex";
-      clearBtn.textContent = `× ${agentName(focusedSeat)}`;
-    } else {
-      clearBtn.style.display = "none";
-    }
-  }
-
-  const msgs = events.slice(0, 24);
-  if (!msgs.length && !(deb.rounds || []).length) {
-    wEl.innerHTML = `<div class="whisper-card"><div class="whisper-body" style="color:var(--meta);">Chưa có sự kiện. Chạy <code>claude</code> trong workspace hoặc chọn Xem mô phỏng.</div></div>`;
-    hEl.innerHTML = `<div class="hub-msg"><div class="hub-quote" style="color:var(--meta);">Đang chờ sự kiện từ Claude Code, phản biện Codex hoặc thí nghiệm. Đây là nhật ký hoạt động, không phải toàn bộ hội thoại của agent.</div></div>`;
-    return;
-  }
-
-  wEl.innerHTML = msgs.slice(0, 8).map(e => `
-    <div class="whisper-card">
-      <div class="whisper-meta">
-        <span class="whisper-route">${esc(agentName(e.agent))} &rarr; ${esc(e.tool || "điều phối")}</span>
-        <span>${esc(relAge(e.ts))}</span>
-      </div>
-      <div class="whisper-body">${esc(e.task || e.detail || eventName(e.event_type))}</div>
-    </div>`).join("");
-
-  const hubEvents = focusedSeat ? events.filter(e => e.agent === focusedSeat || (focusedSeat === "critic-gate" && String(e.agent).includes("critic")) || (focusedSeat === "codex-reviewer" && String(e.agent).includes("codex"))) : msgs;
-
-  const debCards = (!focusedSeat || focusedSeat === "critic-gate" || focusedSeat === "codex-reviewer")
-    ? (deb.rounds || []).slice().reverse().map(r => {
-      const verdict = r.verdict || "pending";
-      const isGo = verdict === "GO";
-      return `
-        <div class="hub-msg">
-          <div class="hub-msg-head">
-            <span>Phản biện &rarr; ${esc(({method: 'phương pháp', paper: 'bài báo', gap: 'khoảng trống'})[r.target] || r.target)} (Vòng ${esc(r.round)})</span>
-            <span class="hub-msg-time">${esc(r.critic_file)}</span>
-          </div>
-          <div class="hub-quote">&ldquo;${esc(r.critic_preview.slice(0, 220))}&rdquo;</div>
-          <div class="hub-tags">
-            <span class="chip ${isGo ? 'checked' : verdict === 'NO-GO' ? 'refuted' : 'conjecture'}">${esc(statusName(verdict))}</span>
-            ${r.rebuttal_preview ? `<span class="chip blue">Đã có phản hồi</span>` : ""}
-          </div>
-        </div>`;
-    }).join("")
-    : "";
-
-  const evCards = hubEvents.slice(0, 12).map(e => {
-    const stCls = e.status === "ERROR" ? "refuted" : (e.status === "RUNNING" ? "conjecture" : "checked");
-    return `
-      <div class="hub-msg">
-        <div class="hub-msg-head">
-          <span>${esc(agentName(e.agent))} &rarr; ${esc(eventName(e.event_type))}</span>
-          <span class="hub-msg-time">${esc(relAge(e.ts))}</span>
-        </div>
-        <div class="hub-quote">${esc([e.task, e.detail].filter(Boolean).join(" — ") || e.tool || "sự kiện")}</div>
-        <div class="hub-tags">
-          <span class="chip ${stCls}">${esc(statusName(e.status || "LOG"))}</span>
-          ${e.tool ? `<span class="chip">${esc(e.tool)}</span>` : ""}
-        </div>
-      </div>`;
-  }).join("");
-
-  hEl.innerHTML = (debCards + evCards) || `<div class="hub-msg"><div class="hub-quote" style="color:var(--meta);">Chưa có sự kiện gần đây của <code>${esc(agentName(focusedSeat))}</code>. Nhấn lại agent để xem tất cả.</div></div>`;
+  clearBtn.style.display = focusedSeat ? "inline-flex" : "none";
+  clearBtn.textContent = focusedSeat ? "× " + agentName(focusedSeat) : "";
+  const eventCards = events.slice(0, 10).map(e => `
+    <div class="hub-msg"><div class="hub-msg-head"><span>${esc(agentName(e.agent))} · ${esc(eventName(e.event_type))}</span><span class="hub-msg-time">${esc(relAge(e.ts))}</span></div>
+    <div class="hub-quote">${esc([e.task, e.detail].filter(Boolean).join(" — ") || e.tool || "Sự kiện")}</div>
+    <div class="hub-tags"><span class="chip">${esc(sourceName(e.source))}</span><span class="chip ${e.status === "ERROR" ? "refuted" : ""}">${esc(statusName(e.status || "LOG"))}</span></div></div>
+  `).join("");
+  const debateCards = rounds.slice(-3).reverse().map(r => `
+    <div class="hub-msg"><div class="hub-msg-head"><span>Phản biện vòng ${esc(r.round)}</span><span class="chip ${r.verdict === "GO" ? "checked" : r.verdict === "NO-GO" ? "refuted" : "conjecture"}">${esc(statusName(r.verdict))}</span></div>
+    <div class="hub-quote">${esc((r.critic_preview || "").slice(0, 220))}</div>
+    <button class="evidence-link" data-evidence="${esc(r.critic_file)}">Đọc bản phản biện</button>
+    ${r.rebuttal_file ? `<button class="evidence-link" data-evidence="${esc(r.rebuttal_file)}">Đọc phản hồi</button>` : ""}</div>
+  `).join("");
+  document.getElementById("hubFeed").innerHTML = (eventCards + debateCards) || '<p class="section-note">Chưa có sự kiện phù hợp. Lịch sử phía dưới lưu các sự kiện đã nhận, không chứa toàn bộ hội thoại của agent.</p>';
 }
 
 function renderOrganism(snap) {
@@ -1085,11 +1087,12 @@ function renderOrganism(snap) {
   const ringCount = Math.max(1, ringSeats.length);
   const seatCards = seats.map((s, idx) => {
     const color = SEAT_COLORS[s.id] || "#6B665B";
-    const statusTxt = s.status === "RUNNING"
+    const uncertain = s.status === 'RUNNING' && ['stale', 'unknown'].includes(s.health);
+    const statusTxt = uncertain ? healthName(s.health) : s.status === "RUNNING"
       ? `● ${s.tool || s.task || "Đang chạy"}`
       : `${statusName(s.status || 'IDLE')}${s.event_count ? ` · ${s.event_count} sự kiện` : ""}`;
     const selCls = focusedSeat === s.id ? "selected" : "";
-    const statusClass = ["RUNNING", "IDLE", "DONE", "ERROR"].includes(s.status) ? s.status : "IDLE";
+    const statusClass = uncertain ? 'STALE' : ["RUNNING", "IDLE", "DONE", "ERROR"].includes(s.status) ? s.status : "IDLE";
     let posStyle = "";
     if (idx < ringSeats.length) {
       const angle = -Math.PI / 2 + (idx * Math.PI * 2) / ringCount;
@@ -1165,7 +1168,7 @@ function renderLeaderboard(traj, st) {
   const dir = st.direction || "maximize";
   runs.sort((a, b) => dir === "maximize" ? b.metric_value - a.metric_value : a.metric_value - b.metric_value);
 
-  document.getElementById("lbSubline").textContent = `${traj.length} lần chạy trong cửa sổ dữ liệu · ${st.target_metric || "chỉ số chưa xác định"} (${dir === "maximize" ? "càng cao càng tốt" : "càng thấp càng tốt"}).`;
+  document.getElementById("lbSubline").textContent = `Xếp hạng 10 kết quả hợp lệ tốt nhất trên toàn lịch sử · ${st.target_metric || "chỉ số chưa xác định"} (${dir === "maximize" ? "càng cao càng tốt" : "càng thấp càng tốt"}).`;
   const box = document.getElementById("leaderboardBox");
   if (!runs.length) {
     box.innerHTML = `<div class="desk-card" style="color:var(--muted);">Chưa có kết quả hợp lệ cho bộ lọc này. Kết quả được ghi qua <code>bin/exp_runner.py</code>.</div>`;
@@ -1180,11 +1183,11 @@ function renderLeaderboard(traj, st) {
       <div class="lb-row">
         <div class="lb-rank">${i + 1}</div>
         <div>
-          <div class="lb-name">${esc(r.experiment)} <span class="chip ${kept ? 'checked' : 'refuted'}" style="padding:1px 6px;font-size:0.65rem;">${esc(statusName(r.decision))}</span></div>
+          <div class="lb-name"><button class="evidence-link" data-run="${r.history_id ?? ''}">${esc(r.experiment)}</button> <span class="chip ${kept ? 'checked' : 'refuted'}" style="padding:1px 6px;font-size:0.65rem;">${esc(statusName(r.decision))}</span></div>
           <div class="lb-sub">${esc((r.hypothesis || "").slice(0, 64))} &middot; ${esc(r.wall_sec || 0)}s</div>
         </div>
         <div class="lb-spark" style="font-size:0.72rem;color:var(--muted);">${seedText}</div>
-        <div class="lb-val">${r.metric_value}${esc(stdTxt)}</div>
+        <div class="lb-val">${r.metric_value}${esc(stdTxt)}<div class="lb-sub">${comparisonText(r.comparison)}</div></div>
       </div>`;
   }).join("");
 }
@@ -1207,11 +1210,11 @@ function renderDesk(snap) {
           <span style="font-family:var(--mono);font-size:0.72rem;color:var(--amber);">đang chặn</span>
         </div>
         <div class="desk-title">${esc(requirementName(m))}</div>
-        <div class="desk-foot"><span>Điều kiện #${idx + 1}</span><span>orchestrator.py advance</span></div>
+        <div class="desk-foot"><span>Điều kiện #${idx + 1}</span>${evidenceButtonForRequirement(m)}</div>
       </div>`);
   });
 
-  treeNodes.slice().reverse().slice(0, 6).forEach(n => {
+  treeNodes.slice().reverse().slice(0, 3).forEach(n => {
     const dec = n.decision || "ACTIVE";
     const diffCls = dec === "KEEP" || dec === "LANDED" ? "diff-warmup" : (dec === "ACTIVE" ? "diff-solid" : "diff-hard");
     cards.push(`
@@ -1341,34 +1344,7 @@ function buildMapNodes(snap) {
     });
   });
 
-  drawMiniMap(clusters);
   drawMap();
-}
-
-function drawMiniMap(clusters) {
-  const c = document.getElementById("miniMap");
-  if (!c) return;
-  const dpr = window.devicePixelRatio || 1;
-  const w = c.clientWidth || 380, h = c.clientHeight || 140;
-  c.width = w * dpr; c.height = h * dpr;
-  const ctx = c.getContext("2d");
-  ctx.scale(dpr, dpr);
-  ctx.clearRect(0, 0, w, h);
-
-  clusters.forEach(cl => {
-    const grad = ctx.createRadialGradient(cl.cx*w, cl.cy*h, 2, cl.cx*w, cl.cy*h, 42);
-    grad.addColorStop(0, cl.color + "55");
-    grad.addColorStop(1, "transparent");
-    ctx.fillStyle = grad;
-    ctx.beginPath(); ctx.arc(cl.cx*w, cl.cy*h, 42, 0, Math.PI*2); ctx.fill();
-  });
-
-  mapNodes.forEach(n => {
-    ctx.fillStyle = n.color;
-    ctx.beginPath();
-    ctx.arc(n.nx * w, n.ny * h, n.kind === "exp" ? 2.6 : 2.0, 0, Math.PI * 2);
-    ctx.fill();
-  });
 }
 
 function drawMap() {
@@ -1444,41 +1420,6 @@ function drawMap() {
     }
   });
   ctx.restore();
-  drawMapInset(w, h);
-}
-
-function drawMapInset(mainW, mainH) {
-  const ic = document.getElementById("mapInset");
-  if (!ic) return;
-  const dpr = window.devicePixelRatio || 1;
-  const w = ic.clientWidth || 164, h = ic.clientHeight || 94;
-  ic.width = w * dpr; ic.height = h * dpr;
-  const ctx = ic.getContext("2d");
-  ctx.scale(dpr, dpr);
-  ctx.clearRect(0, 0, w, h);
-
-  (mapClusters || []).forEach(cl => {
-    const grad = ctx.createRadialGradient(cl.cx*w, cl.cy*h, 1, cl.cx*w, cl.cy*h, 24);
-    grad.addColorStop(0, cl.color + "44");
-    grad.addColorStop(1, "transparent");
-    ctx.fillStyle = grad;
-    ctx.beginPath(); ctx.arc(cl.cx*w, cl.cy*h, 24, 0, Math.PI*2); ctx.fill();
-  });
-
-  mapNodes.forEach(n => {
-    ctx.fillStyle = n.status === "PENDING" ? "#475569" : n.color;
-    ctx.beginPath();
-    ctx.arc(n.nx * w, n.ny * h, 1.5, 0, Math.PI*2);
-    ctx.fill();
-  });
-
-  const vw = w / mapCam.scale;
-  const vh = h / mapCam.scale;
-  const vx = (w - vw) / 2 - (mapCam.x / Math.max(1, mainW * mapCam.scale)) * w;
-  const vy = (h - vh) / 2 - (mapCam.y / Math.max(1, mainH * mapCam.scale)) * h;
-  ctx.strokeStyle = "rgba(246, 244, 239, 0.45)";
-  ctx.lineWidth = 1;
-  ctx.strokeRect(Math.max(1, vx), Math.max(1, vy), Math.min(w - 2, vw), Math.min(h - 2, vh));
 }
 
 function zoomMap(factor) { mapCam.scale = Math.max(0.5, Math.min(4.0, mapCam.scale * factor)); drawMap(); }
@@ -1538,20 +1479,19 @@ function renderAll(snap) {
   const debN = ((snap.debate && snap.debate.rounds) || []).length;
 
   renderTopAndHero(snap);
+  renderOperations(snap);
   renderWhispersAndHub(snap);
   renderOrganism(snap);
-  renderLeaderboard(traj, snap.state || {});
+  renderLeaderboard((lbMode === "keep" ? snap.leaderboard_kept : snap.leaderboard) || traj, snap.state || {});
   renderDesk(snap);
   renderRace(snap);
   buildMapNodes(snap);
 
   document.getElementById("mapHeadline").textContent =
     `${keptN} lần chạy được giữ lại trong ${traj.length} lần hiển thị. ${activeSeats} agent có trạng thái đang chạy.`;
-  document.getElementById("miniMapLabel").textContent =
-    traj.length ? `${traj[traj.length-1].experiment} · ${statusName(traj[traj.length-1].decision)}` : "Chưa có kết quả thí nghiệm";
 
-  document.getElementById("sumKeep").textContent = String(keptN);
-  document.getElementById("sumDiscard").textContent = String(discN);
+  document.getElementById("sumKeep").textContent = String(snap.run_summary?.kept ?? keptN);
+  document.getElementById("sumDiscard").textContent = String(snap.run_summary?.discarded ?? discN);
   document.getElementById("sumDebate").textContent = String(debN);
   document.getElementById("findingsBox").textContent = snap.findings || "(chưa có nội dung)";
   document.getElementById("footMeta").textContent = snap.ts ? `Cập nhật dữ liệu: ${new Date(snap.ts).toLocaleString('vi-VN')}` : "Chưa có thời điểm cập nhật";
@@ -1563,6 +1503,7 @@ function renderAll(snap) {
   if (sel.innerHTML !== options) sel.innerHTML = options;
   if (prev && expNames.includes(prev)) sel.value = prev;
   fetchLog();
+  refreshPanelsIfChanged(snap);
 }
 
 function connectStream() {
@@ -1586,12 +1527,21 @@ function connectStream() {
 }
 
 initMapInteractions();
+document.addEventListener("click", e => {
+  const evidence = e.target.closest("button[data-evidence]");
+  const run = e.target.closest("button[data-run]");
+  if (evidence) openEvidence(evidence.dataset.evidence);
+  else if (run) openRun(run.dataset.run);
+});
+document.getElementById("mapDetails").addEventListener("toggle", () => { if (lastSnap) drawMap(); });
+document.getElementById("evidenceDialog").addEventListener("close", () => { evidenceRequest++; evidenceState = null; });
+document.getElementById("runDialog").addEventListener("close", () => { runRequest++; });
 document.getElementById("organismCanvas").addEventListener("click", e => {
   const card = e.target.closest("button[data-seat]");
   if (card) toggleSeatFocus(card.dataset.seat);
 });
 window.addEventListener("resize", () => {
-  if (lastSnap) { renderOrganism(lastSnap); drawMiniMap(mapClusters); drawMap(); }
+  if (lastSnap) { renderOrganism(lastSnap); drawMap(); }
 });
 refreshSnapshot();
 if (new URLSearchParams(location.search).get("demo") === "1") toggleDemo();

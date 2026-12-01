@@ -25,10 +25,12 @@ STAGE_ORDER: tuple[str, ...] = (
 
 DEFAULT_STATE: dict[str, Any] = {
     "project_name": "cv-opt-research-lab",
+    "project_slug": "",
     "topic": "",
     "seed_paper": "",
     "stage": "intake",
     "status": "idle",
+    "audit_mode": "strict",
     "target_metric": "",
     "direction": "maximize",
     "baseline_reproduced": False,

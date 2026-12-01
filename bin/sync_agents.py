@@ -8,7 +8,7 @@ import re
 import shutil
 from pathlib import Path
 
-from _common import atomic_write_text, find_repo_root
+from _common import atomic_write_text, find_lab_root
 
 
 def sync_skills(root: Path) -> list[str]:
@@ -105,7 +105,7 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Mirror .claude/skills and .claude/agents into .agents/ for Codex CLI.")
     parser.add_argument("--root", type=Path, default=None)
     args = parser.parse_args(argv)
-    root = (args.root or find_repo_root()).resolve()
+    root = (args.root or find_lab_root()).resolve()
     skills, roles = sync_all(root)
     print(f"Synced {len(skills)} skill(s) to .agents/skills: {', '.join(skills)}")
     print(f"Synced {len(roles)} role(s) to .agents/roles: {', '.join(roles)}")

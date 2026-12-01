@@ -22,10 +22,11 @@ import sys
 from pathlib import Path
 from typing import Any
 
-from _common import atomic_write_text, find_repo_root, read_jsonl, utc_now_iso
+from _common import atomic_write_text, find_lab_root, find_repo_root, read_jsonl, utc_now_iso
 from eval_guard import verify_eval
 from lit_fetch import existing_bib_keys
 from live_events import emit_event
+from live_runtime import RunHeartbeat, run_tracked
 from paper_audit import audit_paper
 from skill_bridge import route_for_stage
 from state import STAGE_ORDER, load_state, update_state
@@ -114,14 +115,23 @@ def _file_has_substance(path: Path, template_markers: tuple[str, ...]) -> bool:
     return False
 
 
+def resolve_audit_mode(state: dict[str, Any], audit_mode: str | None = None) -> str:
+    """Return 'fast' or 'strict' audit strictness (explicit flag overrides research_state.json)."""
+    mode = str(audit_mode or state.get("audit_mode") or "strict").strip().lower()
+    return "fast" if mode == "fast" else "strict"
+
+
 def check_stage_exit_gate(
     root: Path,
     stage: str,
     *,
     require_multiseed: bool = False,
+    audit_mode: str | None = None,
 ) -> tuple[bool, list[str]]:
     """Return (ready_to_advance, missing_requirements) for leaving `stage`."""
     state = load_state(root)
+    mode = resolve_audit_mode(state, audit_mode)
+    lab_root = find_lab_root(root)
     missing: list[str] = []
 
     if stage == "intake":
@@ -132,30 +142,51 @@ def check_stage_exit_gate(
 
     elif stage == "lit_review":
         bib_keys = existing_bib_keys(root / "literature" / "references.bib")
-        if not bib_keys:
-            missing.append("literature/references.bib has 0 verified entries (run bin/lit_fetch.py)")
-        if not _file_has_substance(root / "literature" / "survey.md", ("*(chưa có)*",)):
-            missing.append("literature/survey.md lacks SOTA comparison entries")
+        shared_papers = read_jsonl(lab_root / "shared" / "papers" / "index.jsonl")
+        has_survey = _file_has_substance(root / "literature" / "survey.md", ("*(chưa có)*",))
+        if mode == "fast":
+            if not (bib_keys or shared_papers or has_survey):
+                missing.append("fast audit: add >= 1 verified citation (references.bib) or cached shared paper")
+        else:
+            if not bib_keys:
+                missing.append("literature/references.bib has 0 verified entries (run bin/lit_fetch.py)")
+            if not has_survey:
+                missing.append("literature/survey.md lacks SOTA comparison entries")
 
     elif stage == "gap_analysis":
-        gap_file = root / "literature" / "gap_analysis.md"
-        if not _file_has_substance(gap_file, ("- **Gap G1:**",)):
+        gap_ok = _file_has_substance(root / "literature" / "gap_analysis.md", ("- **Gap G1:**",))
+        prop_ok = _file_has_substance(root / "method" / "proposal.md", ('> Format: "Changing',))
+        if mode == "fast":
+            if not (gap_ok or prop_ok):
+                missing.append("fast audit: sketch gap in literature/gap_analysis.md or idea in method/proposal.md")
+        elif not gap_ok:
             missing.append("literature/gap_analysis.md lacks detailed analysis / candidate gaps")
 
     elif stage == "method":
         prop_file = root / "method" / "proposal.md"
         proof_file = root / "method" / "math_proofs.md"
-        if not _file_has_substance(prop_file, ('> Format: "Changing',)):
-            missing.append("method/proposal.md lacks hypothesis & mathematical formulation")
-        if not proof_file.is_file() or len(proof_file.read_text(encoding="utf-8", errors="replace").strip()) < 30:
-            missing.append("method/math_proofs.md is missing or empty")
+        has_prop = _file_has_substance(prop_file, ('> Format: "Changing',))
+        has_findings = _file_has_substance(root / "findings.md", ("*(chưa",))
+        if mode == "fast":
+            if not (has_prop or has_findings):
+                missing.append("fast audit: document hypothesis in method/proposal.md or findings.md")
+        else:
+            if not has_prop:
+                missing.append("method/proposal.md lacks hypothesis & mathematical formulation")
+            if not proof_file.is_file() or len(proof_file.read_text(encoding="utf-8", errors="replace").strip()) < 30:
+                missing.append("method/math_proofs.md is missing or empty")
 
     elif stage == "critic_gate":
-        rev_file = root / "method" / "critic_review.md"
-        if not rev_file.is_file() or len(rev_file.read_text(encoding="utf-8", errors="replace").strip()) < 20:
-            missing.append("method/critic_review.md is missing")
-        if str(state.get("gate_decision") or "").upper() != "GO":
-            missing.append(f"gate_decision is {state.get('gate_decision')!r} (must be 'GO')")
+        gate_val = str(state.get("gate_decision") or "").upper()
+        if mode == "fast":
+            if gate_val == "NO-GO":
+                missing.append("gate_decision is 'NO-GO' (fix issues before advancing)")
+        else:
+            rev_file = root / "method" / "critic_review.md"
+            if not rev_file.is_file() or len(rev_file.read_text(encoding="utf-8", errors="replace").strip()) < 20:
+                missing.append("method/critic_review.md is missing")
+            if gate_val != "GO":
+                missing.append(f"gate_decision is {state.get('gate_decision')!r} (must be 'GO')")
 
     elif stage == "baseline":
         if not state.get("baseline_reproduced"):
@@ -258,7 +289,12 @@ def _append_research_log(root: Path, stage: str, action: str, hypothesis: str, o
         fh.write(row)
 
 
-def advance_stage(root: Path, *, require_multiseed: bool = False) -> tuple[bool, str, list[str]]:
+def advance_stage(
+    root: Path,
+    *,
+    require_multiseed: bool = False,
+    audit_mode: str | None = None,
+) -> tuple[bool, str, list[str]]:
     """Advance research_state.json to the next stage if all exit gates pass."""
     state = load_state(root)
     cur = str(state.get("stage") or "intake")
@@ -271,7 +307,7 @@ def advance_stage(root: Path, *, require_multiseed: bool = False) -> tuple[bool,
         emit_event(root, agent="coordinator", event_type="StageRoute", status="IDLE", task="critic_gate -> method", detail="NO-GO routing")
         return True, "method", []
 
-    ok, missing = check_stage_exit_gate(root, cur, require_multiseed=require_multiseed)
+    ok, missing = check_stage_exit_gate(root, cur, require_multiseed=require_multiseed, audit_mode=audit_mode)
     if not ok:
         return False, cur, missing
 
@@ -305,32 +341,35 @@ def pivot_stage(root: Path, *, target: str = "method", reason: str = "Outer loop
     return target
 
 
-def build_stage_prompt(root: Path, stage: str, *, backend: str = "prompt") -> str:
+def build_stage_prompt(root: Path, stage: str, *, backend: str = "prompt", audit_mode: str | None = None) -> str:
     """Construct a concise, role-grounded prompt for Antigravity, Claude Code, or Codex CLI."""
     eff_backend = resolve_backend_for_stage(stage, backend)
+    lab_root = find_lab_root(root)
     state = load_state(root)
+    mode = resolve_audit_mode(state, audit_mode)
     role = STAGE_ROLE_MAP.get(stage, "coordinator")
     role_file = (
-        root / ".claude" / "agents" / f"{role}.md"
+        lab_root / ".claude" / "agents" / f"{role}.md"
         if eff_backend == "claude"
-        else root / ".agents" / "roles" / f"{role}.md"
+        else lab_root / ".agents" / "roles" / f"{role}.md"
     )
-    role_hint = (
-        f"Follow role spec `{role_file.relative_to(root).as_posix()}`."
-        if role_file.is_file()
-        else f"Act as role `{role}`."
-    )
+    try:
+        role_rel = role_file.relative_to(lab_root).as_posix()
+    except ValueError:
+        role_rel = str(role_file)
+    role_hint = f"Follow role spec `{role_rel}`." if role_file.is_file() else f"Act as role `{role}`."
     scout_hint = ""
     if eff_backend == "antigravity":
-        scout_md = root / ".agents" / "roles" / "antigravity-scout.md"
+        scout_md = lab_root / ".agents" / "roles" / "antigravity-scout.md"
         if scout_md.is_file():
             scout_hint = (
-                f"\nTri-Brain Antigravity rule: follow `{scout_md.relative_to(root).as_posix()}` "
-                "— compress all web/PDF findings cleanly onto disk so Claude/Codex consume minimal tokens."
+                f"\nTri-Brain Antigravity rule: follow `.agents/roles/antigravity-scout.md` "
+                "— query shared paper cache (`python bin/knowledge.py lookup`) before fetching, "
+                "and compress findings onto disk so Claude/Codex consume minimal tokens."
             )
-    ok, missing = check_stage_exit_gate(root, stage)
+    ok, missing = check_stage_exit_gate(root, stage, audit_mode=mode)
     missing_txt = "; ".join(missing) if missing else "Ready to advance."
-    routed = route_for_stage(root, stage)
+    routed = route_for_stage(lab_root, stage)
     skill_lines: list[str] = []
     for item in routed[:4]:
         skill_lines.append(f"  - `{item['id']}` ({item['source']}): `{item['skill_md']}`")
@@ -338,7 +377,7 @@ def build_stage_prompt(root: Path, stage: str, *, backend: str = "prompt") -> st
             skill_lines.append(f"      ref: `{ref}`")
     skills_block = "\n".join(skill_lines) if skill_lines else "  - (run `python bin/skill_bridge.py route`)"
     return (
-        f"[cv-opt-research-lab | stage={stage} | role={role} | brain={eff_backend}]\n"
+        f"[cv-opt-research-lab | stage={stage} | role={role} | brain={eff_backend} | audit={mode}]\n"
         f"{role_hint}{scout_hint}\n"
         f"Read `research_state.json` and `findings.md` first.\n"
         f"Topic: {state.get('topic') or '(unset)'} | Metric: {state.get('target_metric') or '(unset)'} "
@@ -473,26 +512,22 @@ def _run_antigravity_dispatch(
     if agy_bin:
         cmd_a = [agy_bin, "-p", *(["--dangerously-skip-permissions"] if write_access else []), prompt]
         emit_event(root, agent="antigravity", event_type="StageDispatch", status="RUNNING", task=stage, tool="agy")
-        proc = subprocess.run(
-            cmd_a,
-            cwd=str(root),
-            stdout=subprocess.PIPE if capture_output else None,
-            stderr=subprocess.STDOUT if capture_output else None,
-            text=True,
+        returncode, _, out = run_tracked(
+            cmd_a, root, source="antigravity",
+            agent=STAGE_ROLE_MAP.get(stage, "coordinator"), task=stage, capture_output=capture_output,
         )
-        out = proc.stdout or ""
         if capture_output and out:
             print(out, end="" if out.endswith("\n") else "\n")
         emit_event(
             root,
             agent="antigravity",
             event_type="StageFinish",
-            status="IDLE" if proc.returncode == 0 else "ERROR",
+            status="IDLE" if returncode == 0 else "ERROR",
             task=stage,
             tool="agy",
-            detail=f"rc={proc.returncode}",
+            detail=f"rc={returncode}",
         )
-        return proc.returncode, out
+        return returncode, out
 
     if os.environ.get("CV_LAB_AGY_SDK") == "1" and importlib.util.find_spec("google.antigravity") is not None:
         from google.antigravity import Agent, CapabilitiesConfig, LocalAgentConfig  # type: ignore
@@ -511,7 +546,8 @@ def _run_antigravity_dispatch(
 
         emit_event(root, agent="antigravity", event_type="StageDispatch", status="RUNNING", task=stage, tool="agy-sdk")
         try:
-            text_out = asyncio.run(_run_sdk())
+            with RunHeartbeat(root, agent="antigravity", source="antigravity", task=stage):
+                text_out = asyncio.run(_run_sdk())
             emit_event(root, agent="antigravity", event_type="StageFinish", status="IDLE", task=stage, tool="agy-sdk")
             if capture_output and text_out:
                 print(text_out, end="" if text_out.endswith("\n") else "\n")
@@ -562,17 +598,13 @@ def _dispatch_backend(
             .replace("{out_file}", str(out_file) if out_file else "")
             for part in _split_cmd(runner_cmd)
         ]
-        proc = subprocess.run(
-            cmd,
-            cwd=str(root),
-            stdout=subprocess.PIPE if capture_output else None,
-            stderr=subprocess.STDOUT if capture_output else None,
-            text=True,
+        returncode, _, out = run_tracked(
+            cmd, root, source=eff_backend if eff_backend in ("claude", "codex", "antigravity") else "harness",
+            agent=STAGE_ROLE_MAP.get(stage, "coordinator"), task=stage, capture_output=capture_output,
         )
-        out = proc.stdout or ""
         if capture_output and out:
             print(out, end="" if out.endswith("\n") else "\n")
-        return proc.returncode, out
+        return returncode, out
 
     if eff_backend == "prompt":
         print(f"orchestrator: wrote prompt to {pf.relative_to(root)}")
@@ -589,30 +621,22 @@ def _dispatch_backend(
         )
     if eff_backend == "claude":
         cmd_c = ["claude", "-p", *(["--permission-mode", "acceptEdits"] if write_access else []), prompt]
-        proc = subprocess.run(
-            cmd_c,
-            cwd=str(root),
-            stdout=subprocess.PIPE if capture_output else None,
-            stderr=subprocess.STDOUT if capture_output else None,
-            text=True,
+        returncode, _, out = run_tracked(
+            cmd_c, root, source="claude",
+            agent=STAGE_ROLE_MAP.get(stage, "coordinator"), task=stage, capture_output=capture_output,
         )
-        out = proc.stdout or ""
         if capture_output and out:
             print(out, end="" if out.endswith("\n") else "\n")
-        return proc.returncode, out
+        return returncode, out
     if eff_backend == "codex":
         cmd_x = ["codex", "exec", *(["-s", "workspace-write"] if write_access else []), prompt]
-        proc = subprocess.run(
-            cmd_x,
-            cwd=str(root),
-            stdout=subprocess.PIPE if capture_output else None,
-            stderr=subprocess.STDOUT if capture_output else None,
-            text=True,
+        returncode, _, out = run_tracked(
+            cmd_x, root, source="codex",
+            agent=STAGE_ROLE_MAP.get(stage, "coordinator"), task=stage, capture_output=capture_output,
         )
-        out = proc.stdout or ""
         if capture_output and out:
             print(out, end="" if out.endswith("\n") else "\n")
-        return proc.returncode, out
+        return returncode, out
 
     raise ValueError(f"Unsupported backend: {eff_backend}")
 
@@ -676,8 +700,12 @@ def extract_dimension_scores(text: str) -> dict[str, float]:
 
 
 def _role_spec_hint(root: Path, role: str, backend: str) -> str:
-    p = (root / ".claude" / "agents" / f"{role}.md") if backend == "claude" else (root / ".agents" / "roles" / f"{role}.md")
-    return p.relative_to(root).as_posix() if p.is_file() else f".claude/agents/{role}.md"
+    lab = find_lab_root(root)
+    p = (lab / ".claude" / "agents" / f"{role}.md") if backend == "claude" else (lab / ".agents" / "roles" / f"{role}.md")
+    try:
+        return p.relative_to(lab).as_posix() if p.is_file() else f".claude/agents/{role}.md"
+    except ValueError:
+        return str(p)
 
 
 def run_debate(
@@ -944,11 +972,13 @@ def run_loop(
     require_multiseed: bool = False,
     debate_rounds: int = 0,
     critic_backend: str | None = None,
+    audit_mode: str | None = None,
 ) -> int:
     """Run controlled state-machine transitions with retries, outer-loop pivots, and HITL stops."""
     for step_idx in range(1, max_steps + 1):
         state = load_state(root)
         stage = str(state.get("stage") or "intake")
+        mode = resolve_audit_mode(state, audit_mode)
         if stage == "done":
             print("orchestrator: pipeline already at stage=done.")
             return 0
@@ -966,8 +996,8 @@ def run_loop(
 
         eff_backend = resolve_backend_for_stage(stage, backend)
 
-        # Optional multi-round adversarial debate at critic_gate
-        if stage == "critic_gate" and debate_rounds > 0 and not runner_cmd and eff_backend != "prompt":
+        # Optional multi-round adversarial debate at critic_gate (skipped in fast audit mode)
+        if stage == "critic_gate" and mode == "strict" and debate_rounds > 0 and not runner_cmd and eff_backend != "prompt":
             deb_proposer = "claude" if backend == "auto" else eff_backend
             deb_critic = critic_backend or ("codex" if backend == "auto" else eff_backend)
             res = run_debate(
@@ -978,13 +1008,13 @@ def run_loop(
                 critic_backend=deb_critic,
             )
             if res.get("verdict") == "NO-GO":
-                advance_stage(root, require_multiseed=require_multiseed)
+                advance_stage(root, require_multiseed=require_multiseed, audit_mode=mode)
                 continue
 
         # Check if current stage already satisfies its exit gate
-        ready, missing = check_stage_exit_gate(root, stage, require_multiseed=require_multiseed)
+        ready, missing = check_stage_exit_gate(root, stage, require_multiseed=require_multiseed, audit_mode=mode)
         if not ready:
-            prompt = build_stage_prompt(root, stage, backend=eff_backend)
+            prompt = build_stage_prompt(root, stage, backend=eff_backend, audit_mode=mode)
             if backend_requires_interactive_handoff(eff_backend, runner_cmd):
                 _dispatch_backend(root, stage, prompt, backend=eff_backend, runner_cmd=None)
                 return 0
@@ -993,7 +1023,7 @@ def run_loop(
             for attempt in range(1, max_retries + 1):
                 rc, _ = _dispatch_backend(root, stage, prompt, backend=eff_backend, runner_cmd=runner_cmd)
                 ready_after, missing_after = check_stage_exit_gate(
-                    root, stage, require_multiseed=require_multiseed
+                    root, stage, require_multiseed=require_multiseed, audit_mode=mode
                 )
                 if rc == 0 and ready_after:
                     dispatched_ok = True
@@ -1004,7 +1034,7 @@ def run_loop(
                 )
             if not dispatched_ok:
                 if stage == "critic_gate" and str(load_state(root).get("gate_decision") or "").upper() == "NO-GO":
-                    advance_stage(root, require_multiseed=require_multiseed)
+                    advance_stage(root, require_multiseed=require_multiseed, audit_mode=mode)
                     continue
                 print(f"orchestrator: halted at stage={stage} after {max_retries} attempt(s).", file=sys.stderr)
                 return 1
@@ -1012,12 +1042,12 @@ def run_loop(
         idx = STAGE_ORDER.index(stage)
         nxt = STAGE_ORDER[min(idx + 1, len(STAGE_ORDER) - 1)]
         if hitl_mode == "checkpoints" and (stage, nxt) in HITL_CHECKPOINT_TRANSITIONS:
-            prompt = build_stage_prompt(root, nxt, backend=backend)
+            prompt = build_stage_prompt(root, nxt, backend=backend, audit_mode=mode)
             atomic_write_text(root / ".locks" / "next_prompt.md", prompt + "\n")
             print(f"orchestrator: HITL checkpoint reached before {stage} -> {nxt}. Review & run `orchestrator.py advance`.")
             return 0
 
-        ok, new_stage, err_list = advance_stage(root, require_multiseed=require_multiseed)
+        ok, new_stage, err_list = advance_stage(root, require_multiseed=require_multiseed, audit_mode=mode)
         if not ok:
             print(f"orchestrator: blocked at {stage}: {err_list}", file=sys.stderr)
             return 1
@@ -1036,10 +1066,12 @@ def main(argv: list[str] | None = None) -> int:
 
     p_st = sub.add_parser("status", help="Inspect stage readiness and missing exit gates")
     p_st.add_argument("--require-multiseed", action="store_true")
+    p_st.add_argument("--audit", default=None, choices=["fast", "strict"])
     p_st.add_argument("--json", action="store_true")
 
     p_adv = sub.add_parser("advance", help="Advance to next stage if exit gate passes")
     p_adv.add_argument("--require-multiseed", action="store_true")
+    p_adv.add_argument("--audit", default=None, choices=["fast", "strict"])
 
     p_out = sub.add_parser("outer-eval", help="Evaluate Inner/Outer loop trajectory")
     p_out.add_argument("--apply-pivot", action="store_true", help="Automatically pivot to method if recommended")
@@ -1055,6 +1087,7 @@ def main(argv: list[str] | None = None) -> int:
     p_loop.add_argument("--max-steps", type=int, default=12)
     p_loop.add_argument("--max-retries", type=int, default=2)
     p_loop.add_argument("--require-multiseed", action="store_true")
+    p_loop.add_argument("--audit", default=None, choices=["fast", "strict"])
     p_loop.add_argument("--debate-rounds", type=int, default=0, help="Run multi-round debate at critic_gate")
     p_loop.add_argument("--critic-backend", default=None, choices=["prompt", "claude", "codex", "antigravity"])
 
@@ -1076,12 +1109,14 @@ def main(argv: list[str] | None = None) -> int:
     if args.cmd == "status":
         state = load_state(root)
         stage = str(state.get("stage") or "intake")
-        ready, missing = check_stage_exit_gate(root, stage, require_multiseed=args.require_multiseed)
+        mode = resolve_audit_mode(state, args.audit)
+        ready, missing = check_stage_exit_gate(root, stage, require_multiseed=args.require_multiseed, audit_mode=mode)
         outer = evaluate_outer_loop(root) if stage in ("experimenting", "paper_writing", "done") else None
         payload = {
             "stage": stage,
             "role": STAGE_ROLE_MAP.get(stage, "coordinator"),
             "recommended_backend": STAGE_BACKEND_MAP.get(stage, "claude"),
+            "audit_mode": mode,
             "ready_to_advance": ready,
             "missing_gates": missing,
             "outer_loop": outer,
@@ -1092,7 +1127,7 @@ def main(argv: list[str] | None = None) -> int:
         else:
             print(
                 f"Stage: {stage} (role={payload['role']}, brain={payload['recommended_backend']}, "
-                f"status={state.get('status')})"
+                f"audit={mode}, status={state.get('status')})"
             )
             print(f"Ready to advance: {ready}")
             if missing:
@@ -1104,7 +1139,7 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     if args.cmd == "advance":
-        ok, new_stage, missing = advance_stage(root, require_multiseed=args.require_multiseed)
+        ok, new_stage, missing = advance_stage(root, require_multiseed=args.require_multiseed, audit_mode=args.audit)
         if ok:
             print(f"orchestrator: stage={new_stage}")
             return 0
@@ -1137,6 +1172,7 @@ def main(argv: list[str] | None = None) -> int:
             require_multiseed=args.require_multiseed,
             debate_rounds=args.debate_rounds,
             critic_backend=args.critic_backend,
+            audit_mode=args.audit,
         )
 
     if args.cmd == "debate":

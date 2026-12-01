@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
 import sys
 import time
@@ -26,6 +27,7 @@ from _common import (
     utc_now_iso,
 )
 from state import load_state
+from live_runtime import instance_key, summarize_fleet
 
 DEFAULT_SEATS: list[dict[str, str]] = [
     {"id": "coordinator", "label": "Coordinator", "role": "Pipeline & Outer Loop"},
@@ -67,7 +69,7 @@ def _default_fleet() -> dict[str, Any]:
             "last_seen": None,
             "event_count": 0,
         }
-    return {"updated_at": "", "active_subagents": {}, "seats": seats}
+    return {"schema_version": 2, "updated_at": "", "active_subagents": {}, "seats": seats, "instances": {}}
 
 
 def load_fleet(root: Path) -> dict[str, Any]:
@@ -84,6 +86,8 @@ def load_fleet(root: Path) -> dict[str, Any]:
                         base["seats"][k] = {**base["seats"].get(k, {"id": k, "label": k, "role": "Dynamic Agent"}), **v}
             if isinstance(loaded.get("active_subagents"), dict):
                 base["active_subagents"] = loaded["active_subagents"]
+            if isinstance(loaded.get("instances"), dict):
+                base["instances"] = loaded["instances"]
             base["updated_at"] = loaded.get("updated_at", "")
     except Exception:
         pass
@@ -127,11 +131,20 @@ def emit_event(
     detail: str = "",
     metadata: dict[str, Any] | None = None,
     subagent_instance: str = "",
+    source: str = "harness",
+    session_id: str = "",
+    instance_id: str = "",
+    pid: int | None = None,
+    heartbeat: bool = False,
 ) -> dict[str, Any]:
     """Thread/process-safe event emission updating live_events.jsonl and live_fleet.json."""
     ts = utc_now_iso()
     now_ep = time.time()
     aid = _normalize_agent_id(agent)
+    has_identity = bool(session_id or instance_id or subagent_instance or source != "harness")
+    session_id = str(session_id or os.environ.get("CV_LAB_SESSION_ID") or f"pid-{os.getpid()}")[:200]
+    instance_id = str(instance_id or subagent_instance or f"role:{aid}")[:200]
+    key = instance_key(source, session_id, instance_id)
     record = {
         "ts": ts,
         "ts_epoch": round(now_ep, 3),
@@ -142,11 +155,39 @@ def emit_event(
         "tool": tool[:80],
         "detail": detail[:240],
         "metadata": metadata or {},
+        "source": source, "session_id": session_id, "instance_id": instance_id, "instance_key": key,
     }
 
     with CrossPlatformLock(_lock_path(root), timeout_sec=10.0):
-        append_jsonl(_events_path(root), record)
+        if not heartbeat:
+            append_jsonl(_events_path(root), record)
         fleet = load_fleet(root)
+        if has_identity:
+            instance = fleet["instances"].setdefault(key, {
+                "key": key, "agent": aid, "source": source, "session_id": session_id, "instance_id": instance_id,
+                "status": "IDLE", "started_at": None, "event_count": 0,
+            })
+            if status:
+                if status == "RUNNING" and instance.get("status") != "RUNNING":
+                    instance["started_at"] = ts
+                    instance.pop("last_heartbeat", None)
+                instance["status"] = status
+            instance["last_seen"] = ts
+            if heartbeat:
+                # A late pulse cannot reopen an instance already closed by a terminal event.
+                if instance.get("status") in ("RUNNING", "IDLE"):
+                    instance["last_heartbeat"] = ts
+            else:
+                instance["event_count"] = int(instance.get("event_count") or 0) + 1
+            for field, value in (("task", task[:160]), ("tool", tool[:80]), ("detail", detail[:240])):
+                if value or (field == "tool" and status in ("IDLE", "DONE")):
+                    instance[field] = value
+            if isinstance(pid, int) and pid > 0:
+                instance["pid"] = pid
+            if event_type == "SessionEnd":
+                for member in fleet["instances"].values():
+                    if member.get("source") == source and member.get("session_id") == session_id and member.get("status") in ("RUNNING", "IDLE"):
+                        member.update(status="DONE", last_seen=ts, detail="Phiên đã kết thúc")
         seat = fleet["seats"].setdefault(
             aid,
             {
@@ -175,15 +216,17 @@ def emit_event(
         if detail:
             seat["detail"] = detail[:240]
         seat["last_seen"] = ts
-        seat["event_count"] = int(seat.get("event_count") or 0) + 1
+        seat["event_count"] = int(seat.get("event_count") or 0) + (0 if heartbeat else 1)
 
         if subagent_instance:
             if event_type == "SubagentStart":
-                fleet["active_subagents"][subagent_instance] = {"agent": aid, "started_at": ts}
+                fleet["active_subagents"][f"{session_id}:{subagent_instance}"] = {"agent": aid, "started_at": ts}
             elif event_type == "SubagentStop":
-                fleet["active_subagents"].pop(subagent_instance, None)
+                fleet["active_subagents"].pop(f"{session_id}:{subagent_instance}", None)
 
         fleet["updated_at"] = ts
+        summarize_fleet(fleet)
+        fleet.pop("instance_list", None)
         atomic_write_json(_fleet_path(root), fleet)
     return record
 
@@ -213,6 +256,10 @@ def _summarize_tool_input(tool_name: str, tool_input: Any) -> str:
 
 def process_claude_hook(root: Path, payload: dict[str, Any]) -> dict[str, Any]:
     """Translate a Claude Code hook JSON payload into live fleet telemetry."""
+    from functools import partial
+    session = str(os.environ.get("CV_LAB_SESSION_ID") or payload.get("session_id") or "unknown")
+    ident = str(payload.get("agent_id") or os.environ.get("CV_LAB_INSTANCE_ID") or "main")
+    emit = partial(emit_event, source="claude", session_id=session, instance_id=ident)
     ev_name = str(payload.get("hook_event_name") or payload.get("event") or "HookEvent")
     sub_id = str(payload.get("agent_id") or "")
     raw_agent = (
@@ -220,17 +267,18 @@ def process_claude_hook(root: Path, payload: dict[str, Any]) -> dict[str, Any]:
         or payload.get("subagent_type")
         or payload.get("agent_name")
         or payload.get("role")
+        or (os.environ.get("CV_LAB_AGENT_ID") if not sub_id else None)
     )
     if not raw_agent and sub_id:
         fleet = load_fleet(root)
-        raw_agent = (fleet.get("active_subagents", {}).get(sub_id) or {}).get("agent")
+        raw_agent = (fleet.get("active_subagents", {}).get(f"{session}:{sub_id}") or {}).get("agent")
     agent = _normalize_agent_id(str(raw_agent) if raw_agent else "coordinator")
 
     tool_name = str(payload.get("tool_name") or "")
     tool_detail = _summarize_tool_input(tool_name, payload.get("tool_input")) if tool_name else ""
 
     if ev_name in ("SessionStart",):
-        return emit_event(
+        return emit(
             root,
             agent="coordinator",
             event_type=ev_name,
@@ -240,7 +288,7 @@ def process_claude_hook(root: Path, payload: dict[str, Any]) -> dict[str, Any]:
         )
     if ev_name == "SubagentStart":
         desc = str(payload.get("description") or payload.get("prompt") or tool_detail or "Working")[:140]
-        return emit_event(
+        return emit(
             root,
             agent=agent,
             event_type="SubagentStart",
@@ -250,7 +298,7 @@ def process_claude_hook(root: Path, payload: dict[str, Any]) -> dict[str, Any]:
             subagent_instance=sub_id,
         )
     if ev_name == "SubagentStop":
-        return emit_event(
+        return emit(
             root,
             agent=agent,
             event_type="SubagentStop",
@@ -263,7 +311,7 @@ def process_claude_hook(root: Path, payload: dict[str, Any]) -> dict[str, Any]:
         t_in = payload.get("tool_input") if isinstance(payload.get("tool_input"), dict) else {}
         if tool_name in ("Agent", "Task") and t_in.get("subagent_type"):
             sub_target = _normalize_agent_id(str(t_in["subagent_type"]))
-            emit_event(
+            emit(
                 root,
                 agent=sub_target,
                 event_type="SubagentDispatch",
@@ -272,7 +320,7 @@ def process_claude_hook(root: Path, payload: dict[str, Any]) -> dict[str, Any]:
                 tool=tool_name,
                 detail=tool_detail,
             )
-        return emit_event(
+        return emit(
             root,
             agent=agent,
             event_type="PreToolUse",
@@ -281,7 +329,7 @@ def process_claude_hook(root: Path, payload: dict[str, Any]) -> dict[str, Any]:
             detail=tool_detail,
         )
     if ev_name == "PostToolUse":
-        return emit_event(
+        return emit(
             root,
             agent=agent,
             event_type="PostToolUse",
@@ -290,7 +338,7 @@ def process_claude_hook(root: Path, payload: dict[str, Any]) -> dict[str, Any]:
             detail=f"done: {tool_detail}" if tool_detail else f"done: {tool_name}",
         )
     if ev_name in ("Stop", "SessionEnd"):
-        return emit_event(
+        return emit(
             root,
             agent=agent,
             event_type=ev_name,
@@ -298,7 +346,7 @@ def process_claude_hook(root: Path, payload: dict[str, Any]) -> dict[str, Any]:
             detail="turn completed",
         )
 
-    return emit_event(
+    return emit(
         root,
         agent=agent,
         event_type=ev_name,
@@ -314,6 +362,10 @@ def process_antigravity_hook(
     default_event: str = "",
 ) -> tuple[dict[str, Any], dict[str, Any]]:
     """Translate an Antigravity camelCase hook payload into live telemetry + stdout JSON."""
+    from functools import partial
+    session = str(os.environ.get("CV_LAB_SESSION_ID") or payload.get("conversationId") or payload.get("session_id") or "unknown")
+    ident = str(payload.get("agentId") or payload.get("agent_id") or os.environ.get("CV_LAB_INSTANCE_ID") or "main")
+    emit = partial(emit_event, source="antigravity", session_id=session, instance_id=ident)
     ev_name = str(payload.get("hookEventName") or payload.get("hook_event_name") or default_event or "HookEvent")
     model_name = str(payload.get("modelName") or "")
     tool_call = payload.get("toolCall") if isinstance(payload.get("toolCall"), dict) else {}
@@ -321,7 +373,7 @@ def process_antigravity_hook(
     tool_detail = _summarize_tool_input(tool_name, tool_call.get("args")) if tool_name else ""
 
     if ev_name == "SessionStart":
-        rec = emit_event(
+        rec = emit(
             root,
             agent="antigravity",
             event_type="SessionStart",
@@ -333,7 +385,7 @@ def process_antigravity_hook(
 
     if ev_name == "PreInvocation":
         user_txt = str(payload.get("lastUserInput") or "Antigravity reasoning").strip()
-        rec = emit_event(
+        rec = emit(
             root,
             agent="antigravity",
             event_type="PreInvocation",
@@ -344,7 +396,7 @@ def process_antigravity_hook(
         return rec, {}
 
     if ev_name == "PreToolUse":
-        rec = emit_event(
+        rec = emit(
             root,
             agent="antigravity",
             event_type="PreToolUse",
@@ -356,7 +408,7 @@ def process_antigravity_hook(
 
     if ev_name == "PostToolUse":
         err = str(payload.get("error") or "").strip()
-        rec = emit_event(
+        rec = emit(
             root,
             agent="antigravity",
             event_type="PostToolUse",
@@ -367,7 +419,7 @@ def process_antigravity_hook(
         return rec, {}
 
     if ev_name == "Stop":
-        rec = emit_event(
+        rec = emit(
             root,
             agent="antigravity",
             event_type="Stop",
@@ -376,7 +428,7 @@ def process_antigravity_hook(
         )
         return rec, {}
 
-    rec = emit_event(
+    rec = emit(
         root,
         agent="antigravity",
         event_type=ev_name,
@@ -415,9 +467,10 @@ def _collect_debate_snapshot(root: Path) -> dict[str, Any]:
 def build_snapshot(root: Path, *, max_events: int = 80) -> dict[str, Any]:
     """Assemble full live state snapshot for the Web Dashboard and SSE stream."""
     state = load_state(root)
-    fleet = load_fleet(root)
-    events = read_jsonl(_events_path(root))[-max_events:]
-    traj = read_jsonl(root / "experiments" / "trajectory.jsonl")
+    from dashboard_data import connection_snapshot, gpu_snapshot, history_page, run_overview
+    fleet = summarize_fleet(load_fleet(root))
+    events = history_page(root, limit=max_events)["items"]
+    overview = run_overview(root, state)
 
     tree: dict[str, Any] = {"nodes": {}}
     tree_path = root / "experiments" / "tree.json"
@@ -463,8 +516,13 @@ def build_snapshot(root: Path, *, max_events: int = 80) -> dict[str, Any]:
         "state": state,
         "git": git_info(root),
         "fleet": fleet,
-        "events": list(reversed(events)),
-        "trajectory": traj[-50:],
+        "events": events,
+        "trajectory": overview["latest"],
+        "leaderboard": overview["leaderboard"],
+        "leaderboard_kept": overview["leaderboard_kept"],
+        "run_summary": overview["summary"],
+        "connections": connection_snapshot(root, fleet),
+        "gpu": gpu_snapshot(),
         "tree": tree,
         "debate": _collect_debate_snapshot(root),
         "findings": findings_txt,
@@ -474,7 +532,7 @@ def build_snapshot(root: Path, *, max_events: int = 80) -> dict[str, Any]:
         "eval_integrity": {"ok": eval_ok, "errors": eval_errors},
         "artifacts": artifacts,
         "log_experiments": log_experiments,
-        "trajectory_total": len(traj),
+        "trajectory_total": overview["summary"]["total"],
         "outer_loop": outer_loop,
     }
 
@@ -498,6 +556,14 @@ def main(argv: list[str] | None = None) -> int:
     p_emit.add_argument("--task", default="")
     p_emit.add_argument("--tool", default="")
     p_emit.add_argument("--detail", default="")
+    p_emit.add_argument("--source", default="harness", choices=["harness", "claude", "codex", "antigravity"])
+    p_emit.add_argument("--session", default="")
+    p_emit.add_argument("--instance", default="")
+
+    p_run = sub.add_parser("run", help="Run a CLI session with real process heartbeat")
+    p_run.add_argument("--source", required=True, choices=["claude", "codex", "antigravity", "harness"])
+    p_run.add_argument("--agent", default="coordinator")
+    p_run.add_argument("command", nargs=argparse.REMAINDER)
 
     sub.add_parser("snapshot", help="Print full live JSON snapshot")
     sub.add_parser("reset", help="Clear live_events.jsonl and reset fleet statuses to IDLE")
@@ -537,9 +603,19 @@ def main(argv: list[str] | None = None) -> int:
             task=args.task,
             tool=args.tool,
             detail=args.detail,
+            source=args.source, session_id=args.session, instance_id=args.instance,
         )
         print(json.dumps(rec, ensure_ascii=False))
         return 0
+
+    if args.cmd == "run":
+        from live_runtime import run_tracked
+        command = args.command[1:] if args.command[:1] == ["--"] else args.command
+        if not command:
+            parser.error("run requires a command after --")
+        code, _, _ = run_tracked(command, root, source=args.source, agent=args.agent,
+                                task=" ".join(command[:2]), capture_output=False)
+        return code
 
     if args.cmd == "snapshot":
         print(json.dumps(build_snapshot(root), indent=2, ensure_ascii=False))

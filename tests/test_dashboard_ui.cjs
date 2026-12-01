@@ -8,12 +8,15 @@ const path = require('node:path');
 function loadUI() {
   const html = fs.readFileSync(path.join(__dirname, '../bin/_dashboard_ui.py'), 'utf8');
   const script = html.match(/<script>([\s\S]*?)<\/script>/)[1];
+  const knownIds = new Set([...html.matchAll(/\bid="([^"]+)"/g)].map(m => m[1]));
   const elements = new Map();
   const drawing = new Proxy({}, { get: (_, key) => key === 'createRadialGradient' ? () => ({ addColorStop() {} }) : () => {} });
   const element = id => {
+    if (!knownIds.has(id)) throw new Error('Missing HTML element: ' + id);
     if (!elements.has(id)) elements.set(id, {
       textContent: '', innerHTML: '', value: '', style: {}, hidden: false, classList: { toggle() {}, add() {}, remove() {} },
       clientWidth: 1000, clientHeight: 470, getContext: () => drawing,
+      showModal() { this.open = true; }, close() { this.open = false; },
     });
     return elements.get(id);
   };
@@ -21,11 +24,13 @@ function loadUI() {
   const context = vm.createContext({
     document: { getElementById: element, querySelectorAll: () => [] }, window: { devicePixelRatio: 1 },
     requestAnimationFrame() {}, console,
+    URLSearchParams, setTimeout, clearTimeout,
     fetch: async (url, options) => {
       calls.push({ url, options });
       return { ok: true, json: async () => ({ demo: true, text: 'latest log' }) };
     },
   });
+  vm.runInContext(fs.readFileSync(path.join(__dirname, '../bin/_dashboard_ops.js'), 'utf8'), context);
   // Evaluate real UI functions without connecting to a browser/server.
   vm.runInContext(script.slice(0, script.lastIndexOf('\ninitMapInteractions();')), context);
   return { context, element, calls, run: code => vm.runInContext(code, context) };
@@ -111,4 +116,70 @@ test('action failures are visible and successful outer evaluation explains its e
   await ui.run(`triggerAction('outer_eval')`);
   assert.ok(ui.element('actionStatus').textContent.includes('Đổi hướng nghiên cứu'));
   assert.ok(ui.element('actionStatus').textContent.includes('chưa chuyển pha'));
+});
+
+test('full render binds every visible panel without missing DOM targets', async () => {
+  const ui = loadUI();
+  ui.context.fetch = async () => ({ok:true,json:async () => ({items:[],total:0,offset:0,cursor:0})});
+  ui.run(`renderAll({state:{stage:'intake'},fleet:{seats:{},instance_list:[]},events:[],trajectory:[],trajectory_total:0,missing_gates:['research_state.json: set topic or seed_paper'],gate_ready:false,gpu:{devices:[]},connections:[]})`);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.ok(ui.element('nextAction').innerHTML.includes('bị chặn'));
+  assert.ok(ui.element('instancesBox').innerHTML.includes('Chưa có instance'));
+  assert.ok(ui.element('historyCount').textContent.includes('0 bản ghi'));
+  assert.ok(ui.element('artifactCount').textContent.includes('0 tệp'));
+});
+
+test('instance viewer distinguishes alive processes from stale or activity-only hooks', () => {
+  const ui = loadUI();
+  ui.run(`renderInstances({fleet:{instance_list:[
+    {agent:'method-theorist',source:'claude',session_id:'a',instance_id:'1',status:'RUNNING',health:'alive'},
+    {agent:'method-theorist',source:'claude',session_id:'b',instance_id:'2',status:'RUNNING',health:'stale'},
+    {agent:'antigravity',source:'antigravity',session_id:'c',instance_id:'3',status:'RUNNING',health:'activity'}
+  ]}})`);
+  assert.ok(ui.element('instanceCounts').textContent.includes('3 phiên · 3 instance · 1 có heartbeat'));
+  assert.ok(ui.element('instancesBox').innerHTML.includes('Mất heartbeat'));
+  assert.ok(ui.element('instancesBox').innerHTML.includes('Có hoạt động gần đây'));
+});
+
+test('history next page carries an anchor so new events do not shift old pages', async () => {
+  const ui = loadUI();
+  const calls = [];
+  ui.context.fetch = async url => { calls.push(url); return {ok:true,json:async()=>({items:[],total:120,offset:0,cursor:120})}; };
+  await ui.run('loadHistory()');
+  ui.run('historyOffset = 25');
+  await ui.run('loadHistory()');
+  assert.ok(calls[1].includes('offset=25'));
+  assert.ok(calls[1].includes('until=120'));
+});
+
+test('evidence opens inside dialog as text and media frames are sandboxed', async () => {
+  const ui = loadUI();
+  ui.context.fetch = async () => ({ok:true,json:async()=>({size:40,text:'<script>unsafe()</script>',has_more:false,next_offset:40})});
+  await ui.run(`openEvidence('method/proposal.md')`);
+  assert.equal(ui.element('evidenceDialog').open, true);
+  assert.equal(ui.element('evidenceText').textContent, '<script>unsafe()</script>');
+  ui.context.fetch = async () => ({ok:true,json:async()=>({size:40,media_type:'text/html; charset=utf-8'})});
+  await ui.run(`openEvidence('to_human/report.html')`);
+  assert.ok(ui.element('evidenceMedia').innerHTML.includes('<iframe sandbox'));
+});
+
+test('run details show direction-aware baseline comparison and archived evidence links', async () => {
+  const ui = loadUI();
+  ui.context.fetch = async () => ({ok:true,json:async()=>({experiment:'h1',metric_key:'loss',metric_value:8,returncode:0,decision:'KEEP',
+    seeds:[1,2,3],metrics:{loss_ci95:0.1},log:'experiments/h1/runs/abc/run.log',metrics_file:'experiments/h1/runs/abc/metrics.json',
+    comparison:{improvement:2,improvement_pct:20,baseline:{experiment:'baseline',metric_value:10},costs:{params_m:{value:6,baseline:5,ratio:1.2}}}})});
+  await ui.run('openRun(2)');
+  const details = ui.element('runDetails').innerHTML;
+  assert.ok(details.includes('Cải thiện 2'));
+  assert.ok(details.includes('3 seed'));
+  assert.ok(details.includes('experiments/h1/runs/abc/run.log'));
+});
+
+test('operational layout puts blockers before fleet and keeps one optional map', () => {
+  const html = fs.readFileSync(path.join(__dirname, '../bin/_dashboard_ui.py'), 'utf8');
+  assert.ok(html.indexOf('id="workspace"') < html.indexOf('id="fleet"'));
+  assert.ok(!html.includes('id="miniMap"'));
+  assert.ok(!html.includes('id="mapInset"'));
+  assert.ok(!html.includes('id="whispersList"'));
+  assert.ok(html.includes('id="mapDetails"><summary>'));
 });

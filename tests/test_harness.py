@@ -17,10 +17,12 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "bin"))
 sys.path.insert(0, str(ROOT))
 
+import _common        # noqa: E402
 import bench_harness  # noqa: E402
 import eval_guard     # noqa: E402
 import exp_runner     # noqa: E402
 import git_lab        # noqa: E402
+import knowledge      # noqa: E402
 import lit_fetch      # noqa: E402
 import live_dashboard # noqa: E402
 import live_events    # noqa: E402
@@ -29,6 +31,7 @@ import orchestrator   # noqa: E402
 import paper_audit    # noqa: E402
 import pdf_extract    # noqa: E402
 import plot_results   # noqa: E402
+import project        # noqa: E402
 import skill_bridge   # noqa: E402
 import state          # noqa: E402
 import sync_agents    # noqa: E402
@@ -631,6 +634,7 @@ class TestSyncSanityAndBenchmark(TempWorkspaceMixin, unittest.TestCase):
             input=json.dumps(
                 {
                     "hookEventName": "PostToolUse",
+                    "conversationId": "conv_1234",
                     "toolCall": {"id": "tc1", "name": "run_command", "args": {}},
                     "error": "exit status 1",
                 }
@@ -651,6 +655,124 @@ class TestSyncSanityAndBenchmark(TempWorkspaceMixin, unittest.TestCase):
             check=True,
         )
         self.assertEqual(json.loads(bad_pre.stdout.strip()), {"decision": "allow"})
+
+    def test_multi_project_shared_cache_grounding_and_fast_audit(self) -> None:
+        import pymupdf
+
+        ws = self.make_workspace()
+        (ws / "bin").mkdir(exist_ok=True)
+        (ws / "bin" / "_common.py").write_text("# marker for lab root\n", encoding="utf-8")
+
+        # 1. Multi-project isolation + switcher
+        proj_a = project.init_project(ws, "alpha-iou", topic="Bounded IoU", target_metric="val_map", audit_mode="fast")
+        proj_b = project.init_project(ws, "beta-pruning", topic="Gradual Pruning", target_metric="top1", switch=False)
+        self.assertEqual(_common.resolve_active_project(ws), proj_a)
+        project.switch_project(ws, "beta-pruning")
+        self.assertEqual(_common.resolve_active_project(ws), proj_b)
+        project.switch_project(ws, "default")
+        self.assertEqual(_common.resolve_active_project(ws), ws)
+        self.assertNotEqual(state.load_state(proj_a)["topic"], state.load_state(proj_b)["topic"])
+
+        # 2. Shared paper PDF ingest + SHA-256 / arXiv dedup cache across projects
+        pdf_path = ws / "seed.pdf"
+        doc = pymupdf.open()
+        page = doc.new_page()
+        page.insert_text((72, 72), "Abstract\nBounded IoU optimization achieves 52.3 mAP on COCO.\nTable 1: Main results.\n")
+        doc.save(str(pdf_path))
+        doc.close()
+
+        ing1 = knowledge.ingest_paper_pdf(
+            proj_a,
+            pdf_path,
+            arxiv_id="2501.09999",
+            title="Bounded IoU Optimization for Object Detection",
+            year="2025",
+            tags=["iou", "detection"],
+        )
+        self.assertFalse(ing1["cached"])
+        self.assertTrue((ws / ing1["record"]["digest_path"]).is_file())
+
+        # Second project ingests same paper -> hits shared cache without re-extracting
+        ing2 = knowledge.ingest_paper_pdf(proj_b, pdf_path, arxiv_id="2501.09999", title="Bounded IoU Optimization for Object Detection")
+        self.assertTrue(ing2["cached"])
+
+        # 3. Grounded facts & freshness + check-doc + verify-claim
+        with self.assertRaises(ValueError):
+            knowledge.add_verified_fact(proj_a, claim="Random method works great", source="memory")
+        fact = knowledge.add_verified_fact(
+            proj_a,
+            claim="Bounded IoU prevents gradient explosion at zero aspect ratio",
+            source="arXiv:2501.09999",
+            tags=["iou"],
+        )
+        self.assertEqual(fact["status"], "verified")
+
+        look_fresh = knowledge.lookup_knowledge(proj_b, "Bounded IoU", max_age_days=30)
+        self.assertTrue(look_fresh["papers"] and look_fresh["facts"])
+        self.assertTrue(look_fresh["papers"][0]["fresh"])
+        look_stale = knowledge.lookup_knowledge(proj_b, "Bounded IoU", max_age_days=-1)
+        self.assertFalse(look_stale["facts"][0]["fresh"])
+
+        fake_fetcher = lambda q, lim: [
+            lit_fetch.PaperRecord(
+                key="prior2024",
+                title="Bounded IoU Optimization for Object Detection",
+                authors=["A. Author"],
+                year="2024",
+                venue="CVPR",
+                url="https://arxiv.org/abs/2401.00001",
+                abstract="Bounded IoU loss improves COCO val_map.",
+            )
+        ]
+        ver_dup = knowledge.verify_claim(proj_a, "Bounded IoU optimization for object detection", online=True, fetchers=[fake_fetcher])
+        self.assertEqual(ver_dup["status"], "DUPLICATE_OR_PRIOR_ART")
+        self.assertTrue((proj_a / ver_dup["report_path"]).is_file())
+
+        prop_doc = proj_a / "method" / "proposal.md"
+        prop_doc.write_text(
+            "# Proposal\n\n"
+            "[SELF-GENERATED] Scaling loss by 2x gives +3.5% mAP without extra params.\n"
+            "SOTA achieves 55.1 mAP.\n",
+            encoding="utf-8",
+        )
+        chk_bad = knowledge.check_doc_grounding(prop_doc)
+        self.assertFalse(chk_bad["passed"])
+        self.assertEqual(chk_bad["flagged_count"], 2)
+
+        prop_doc.write_text(
+            "# Proposal\n\n"
+            "Baseline gets 52.3 mAP [SOURCE: arXiv:2501.09999].\n"
+            "[SELF-GENERATED] Test bounded IoU scaling hypothesis [VERIFIED-RUN: exp:h1].\n",
+            encoding="utf-8",
+        )
+        self.assertTrue(knowledge.check_doc_grounding(prop_doc)["passed"])
+
+        # 4. Fast vs Strict audit mode in orchestrator
+        ok_a, _, errs_a = orchestrator.advance_stage(proj_a)  # intake -> lit_review (both need topic/metric)
+        self.assertTrue(ok_a, msg=str(errs_a))
+        self.assertEqual(state.load_state(proj_a)["stage"], "lit_review")
+
+        # Strict mode blocks lit_review because survey.md is empty; fast mode advances via cached shared paper!
+        ok_strict, _, _ = orchestrator.advance_stage(proj_a, audit_mode="strict")
+        self.assertFalse(ok_strict)
+        ok_fast1, _, errs_fast1 = orchestrator.advance_stage(proj_a, audit_mode="fast")
+        self.assertTrue(ok_fast1, msg=str(errs_fast1))
+        self.assertEqual(state.load_state(proj_a)["stage"], "gap_analysis")
+
+        # gap_analysis -> method -> critic_gate -> baseline smoothly in fast mode without formal D1-D6 ceremony
+        ok_fast2, _, errs_fast2 = orchestrator.advance_stage(proj_a, audit_mode="fast")
+        self.assertTrue(ok_fast2, msg=str(errs_fast2))
+        ok_fast3, _, errs_fast3 = orchestrator.advance_stage(proj_a, audit_mode="fast")
+        self.assertTrue(ok_fast3, msg=str(errs_fast3))
+        ok_fast4, _, errs_fast4 = orchestrator.advance_stage(proj_a, audit_mode="fast")
+        self.assertTrue(ok_fast4, msg=str(errs_fast4))
+        self.assertEqual(state.load_state(proj_a)["stage"], "baseline")
+
+        # Explicit NO-GO still routes critic_gate back to method even in fast mode!
+        state.update_state(proj_a, {"stage": "critic_gate", "gate_decision": "NO-GO"})
+        ok_nogo, nxt_stage, _ = orchestrator.advance_stage(proj_a, audit_mode="fast")
+        self.assertTrue(ok_nogo)
+        self.assertEqual(nxt_stage, "method")
 
 
 if __name__ == "__main__":

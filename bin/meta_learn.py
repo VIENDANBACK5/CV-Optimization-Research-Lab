@@ -15,14 +15,14 @@ import sys
 from pathlib import Path
 from typing import Any
 
-from _common import append_jsonl, atomic_write_text, find_repo_root, read_jsonl, utc_now_iso
+from _common import append_jsonl, atomic_write_text, find_lab_root, find_repo_root, read_jsonl, utc_now_iso
 from state import load_state
 
 
 def _default_store(root: Path, store_arg: Path | None) -> Path:
     if store_arg is not None:
         return store_arg if store_arg.is_absolute() else (root / store_arg)
-    return root / "meta" / "playbooks.jsonl"
+    return find_lab_root(root) / "meta" / "playbooks.jsonl"
 
 
 def _extract_lessons_from_findings(text: str) -> list[str]:
@@ -162,8 +162,9 @@ def synthesize_skill(
     if not entries:
         raise ValueError(f"No playbook entries found in {store} to synthesize skill.")
 
+    lab_root = find_lab_root(root)
     slug = re.sub(r"[^a-z0-9-]+", "-", name.lower()).strip("-") or "safeguards"
-    skill_dir = root / ".claude" / "skills" / f"learned-{slug}"
+    skill_dir = lab_root / ".claude" / "skills" / f"learned-{slug}"
     skill_path = skill_dir / "SKILL.md"
 
     bullets = "\n".join(
@@ -180,7 +181,7 @@ def synthesize_skill(
         f"{bullets}\n"
     )
     atomic_write_text(skill_path, content)
-    sync_all(root)
+    sync_all(lab_root)
     return skill_path
 
 

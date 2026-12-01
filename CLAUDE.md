@@ -15,7 +15,11 @@
 3. **Điều phối State Machine, Tri-Brain Routing & Kỷ luật Git:**
    - Kiểm tra/chuyển pha qua `python bin/orchestrator.py status` và `python bin/orchestrator.py advance` (hoặc `python bin/orchestrator.py loop --backend auto`).
    - Kiến trúc Tri-Brain (`--backend auto`): **Antigravity** (`.agents/roles/antigravity-scout.md`, `.agents/hooks.json`) đảm nhận web sâu, PDF gốc, dựng `baseline` boilerplate, soi hình ảnh; **Claude Code** lo `gap_analysis`, `method`, `experimenting` & viết lập luận paper; **Codex CLI** phản biện toán `D1–D6` (`critic_gate`).
-   - Tận dụng kho skill Orchestra-Research / autoresearch / ARA: chạy `python bin/skill_bridge.py route <stage|topic>` hoặc xem `.agents/skill_catalog.md`; cài template LaTeX hội nghị bằng `python bin/skill_bridge.py use-template <venue>`.
+   - **Chống tự sinh bừa & Đọc trùng:**
+     - Trước khi đọc PDF hay tìm paper mới, tra kho dùng chung: `python bin/knowledge.py lookup "<topic>"` hoặc nạp qua `python bin/knowledge.py ingest-pdf <pdf>` (tự dedup theo SHA-256 / arXiv / DOI).
+     - Cấm tự bịa kiến thức SOTA/công thức nền; mọi ý tưởng tự sinh phải kiểm qua `python bin/knowledge.py verify-claim "<claim>" --online` (Antigravity tra Google/arXiv → não Claude/Codex duyệt lại) và lưu fact có nguồn bằng `add-fact`.
+   - **Tách nhiều dự án & 2 nấc Audit:** dùng `python bin/project.py init <slug>` để cô lập từng dự án trong `projects/<slug>/`; dùng `--audit fast` khi khám phá nhanh và `--audit strict` trước khi chạy GPU dài hoặc nộp paper.
+   - Tận dụng kho skill Orchestra / autoresearch / ARA qua `python bin/skill_bridge.py route <stage|topic>` (cài template LaTeX bằng `use-template <venue>`).
    - Mọi helper nằm trong `bin/*.py` (Python thuần stdlib cho core harness, optional `pymupdf`/`matplotlib` cho PDF & vẽ hình).
    - Commit giả thuyết/protocol (`method/proposal.md`, code) **TRƯỚC** khi chạy thực nghiệm; không commit weights/datasets/checkpoints (`.gitignore` đã chặn).
    - Đọc `research_state.json`, `findings.md`, và tra `python bin/meta_learn.py query "<topic>"` ở đầu phiên mới hoặc sau compaction.

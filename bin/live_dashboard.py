@@ -26,6 +26,9 @@ from _dashboard_ui import DASHBOARD_HTML
 from live_events import build_snapshot, load_fleet, _default_fleet, _events_path, _fleet_path, _lock_path
 from _common import CrossPlatformLock, atomic_write_json
 from state import DEFAULT_STATE
+from dashboard_data import (annotated_runs, connection_snapshot, evidence_page, evidence_path,
+                            history_page, read_evidence, tail_text)
+from live_runtime import summarize_fleet
 
 
 def _watch_signature(root: Path) -> tuple[tuple[int, int], ...]:
@@ -107,6 +110,16 @@ def _handle_action(root: Path, action: str) -> dict[str, Any]:
 
 
 def make_handler(root: Path) -> type[BaseHTTPRequestHandler]:
+    cache_lock = threading.Lock()
+    cached: dict[str, Any] = {}
+
+    def snapshot() -> dict[str, Any]:
+        with cache_lock:
+            signature = _watch_signature(root)
+            if cached.get("signature") != signature or time.monotonic() - cached.get("at", 0) >= 5:
+                cached.update(value=build_snapshot(root), signature=signature, at=time.monotonic())
+            return cached["value"]
+
     class DashboardHandler(BaseHTTPRequestHandler):
         def log_message(self, format: str, *args: Any) -> None:  # noqa: A002
             return
@@ -147,8 +160,63 @@ def make_handler(root: Path) -> type[BaseHTTPRequestHandler]:
                 self.wfile.write(body)
                 return
 
+            if parsed.path == "/dashboard-ops.js":
+                body = Path(__file__).with_name("_dashboard_ops.js").read_bytes()
+                self.send_response(HTTPStatus.OK)
+                self.send_header("Content-Type", "text/javascript; charset=utf-8")
+                self.send_header("Content-Length", str(len(body)))
+                self.send_header("Cache-Control", "no-store")
+                self.end_headers()
+                self.wfile.write(body)
+                return
+
             if parsed.path == "/api/snapshot":
-                self._send_json(build_snapshot(root))
+                self._send_json(snapshot())
+                return
+
+            if parsed.path in ("/api/history", "/api/run", "/api/artifacts", "/api/evidence", "/api/evidence/raw", "/api/connections"):
+                qs = urllib.parse.parse_qs(parsed.query)
+                def arg(name: str, default: str = "") -> str:
+                    return (qs.get(name) or [default])[0]
+                try:
+                    if parsed.path == "/api/history":
+                        from state import load_state
+                        self._send_json(history_page(root, kind=arg("kind", "events"), offset=int(arg("offset", "0")),
+                                                     limit=int(arg("limit", "25")), query=arg("q"), status=arg("status"),
+                                                     source=arg("source"), direction=load_state(root).get("direction", "maximize"),
+                                                     until=int(arg("until")) if arg("until") else None))
+                    elif parsed.path == "/api/run":
+                        from state import load_state
+                        run_id = int(arg("id", "-1"))
+                        run = next((r for r in annotated_runs(root, load_state(root).get("direction", "maximize")) if r["history_id"] == run_id), None)
+                        if run is None:
+                            raise FileNotFoundError("Không tìm thấy lần chạy.")
+                        self._send_json(run)
+                    elif parsed.path == "/api/connections":
+                        self._send_json({"connections": connection_snapshot(root, summarize_fleet(load_fleet(root)), probe=True)})
+                    elif parsed.path == "/api/artifacts":
+                        self._send_json(evidence_page(root, query=arg("q"), offset=int(arg("offset", "0")), limit=int(arg("limit", "50"))))
+                    elif parsed.path == "/api/evidence":
+                        self._send_json(read_evidence(root, arg("path"), offset=int(arg("offset", "0"))))
+                    else:
+                        from dashboard_data import INLINE_TYPES
+                        target = evidence_path(root, arg("path"))
+                        media = INLINE_TYPES.get(target.suffix.lower())
+                        if not media:
+                            raise ValueError("Tệp văn bản được đọc bằng trình xem bằng chứng.")
+                        if target.stat().st_size > 64 * 1024 * 1024:
+                            raise ValueError("Tệp xem trực tiếp vượt giới hạn 64 MiB.")
+                        body = target.read_bytes()
+                        self.send_response(HTTPStatus.OK)
+                        self.send_header("Content-Type", media)
+                        self.send_header("Content-Length", str(len(body)))
+                        self.send_header("X-Content-Type-Options", "nosniff")
+                        self.send_header("Cache-Control", "no-store")
+                        self.send_header("Content-Security-Policy", "default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'; sandbox")
+                        self.end_headers()
+                        self.wfile.write(body)
+                except (ValueError, FileNotFoundError, OSError) as exc:
+                    self._send_json({"ok": False, "message": str(exc)}, code=HTTPStatus.NOT_FOUND if isinstance(exc, FileNotFoundError) else HTTPStatus.BAD_REQUEST)
                 return
 
             if parsed.path == "/api/demo":
@@ -169,8 +237,7 @@ def make_handler(root: Path) -> type[BaseHTTPRequestHandler]:
                 if not safe_exp or safe_exp in (".", "..") or not log_p.resolve().is_relative_to(exp_dir) or not log_p.is_file():
                     self._send_json({"exp": safe_exp, "text": "(chưa có tệp nhật ký)"})
                     return
-                tail = log_p.read_text(encoding="utf-8", errors="replace").splitlines()[-lines_n:]
-                self._send_json({"exp": safe_exp, "text": "\n".join(tail)})
+                self._send_json({"exp": safe_exp, "text": tail_text(log_p, lines_n)})
                 return
 
             if parsed.path == "/api/stream":
@@ -187,7 +254,7 @@ def make_handler(root: Path) -> type[BaseHTTPRequestHandler]:
                     while True:
                         sig = _watch_signature(root)
                         if sig != last_sig or time.monotonic() - last_snapshot >= 5.0:
-                            snap = build_snapshot(root)
+                            snap = snapshot()
                             msg = f"data: {json.dumps(snap, ensure_ascii=False)}\n\n".encode("utf-8")
                             self.wfile.write(msg)
                             self.wfile.flush()

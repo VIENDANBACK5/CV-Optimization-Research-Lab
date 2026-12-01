@@ -35,6 +35,17 @@ experiments/*/*.png
 .worktrees/
 .agents/skill_catalog.md
 literature/extracted/
+projects/*/.locks/
+projects/*/.worktrees/
+projects/*/data/
+projects/*/datasets/
+projects/*/checkpoints/
+projects/*/weights/
+projects/*/experiments/*/runs/
+shared/papers/**/*.pdf
+literature/*.pdf
+!paper/figures/*.pdf
+!projects/*/paper/figures/*.pdf
 .claude/settings.local.json
 .env
 

@@ -9,7 +9,7 @@ import shutil
 import subprocess
 import sys
 
-from _common import find_repo_root, git_info
+from _common import find_lab_root, find_repo_root, git_info
 from eval_guard import verify_eval
 from skill_bridge import discover_skills
 from state import load_state
@@ -43,11 +43,14 @@ def check_gpu() -> str:
 
 
 def main() -> int:
-    root = find_repo_root()
+    root = find_lab_root()
+    active_proj = find_repo_root()
     errs = 0
     warns = 0
 
     print(f"env_doctor: root={root}")
+    if active_proj != root:
+        print(f"  Active Project: {active_proj}")
     print(f"  OS:     {platform.system()} {platform.release()} ({platform.machine()})")
     print(f"  Python: {sys.version.split()[0]}")
     print(f"  GPU:    {check_gpu()}")

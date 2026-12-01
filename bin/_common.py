@@ -18,8 +18,8 @@ else:
     import fcntl
 
 
-def find_repo_root(start: Path | None = None) -> Path:
-    """Resolve the workspace root by finding research_state.json or bin/_common.py."""
+def _find_base_root(start: Path | None = None) -> Path:
+    """Resolve the nearest ancestor with research_state.json, or fallback to lab root."""
     candidates = [start or Path.cwd(), Path(__file__).resolve().parent.parent]
     for base in candidates:
         cur = base.resolve()
@@ -27,6 +27,44 @@ def find_repo_root(start: Path | None = None) -> Path:
             if (p / "research_state.json").is_file():
                 return p
     return Path(__file__).resolve().parent.parent
+
+
+def find_lab_root(start: Path | None = None) -> Path:
+    """Resolve the shared lab root containing bin/ and shared libraries."""
+    if start is not None:
+        cur = start.resolve()
+        for p in (cur, *cur.parents):
+            if (p / "bin" / "_common.py").is_file():
+                return p
+        if cur.parent.name == "projects" and (cur.parent.parent / "research_state.json").is_file():
+            return cur.parent.parent
+        # Preserve isolated temp workspaces in tests
+        return cur
+    return _find_base_root(None) if (Path.cwd() / "bin" / "_common.py").is_file() else Path(__file__).resolve().parent.parent
+
+
+def resolve_active_project(lab_root: Path) -> Path:
+    """Return active projects/<slug> workspace when switched via env or .locks/active_project.txt."""
+    slug = os.environ.get("CV_LAB_PROJECT", "").strip()
+    if not slug:
+        ptr = lab_root / ".locks" / "active_project.txt"
+        if ptr.is_file():
+            slug = ptr.read_text(encoding="utf-8", errors="replace").strip()
+    if slug and slug not in ("default", "root", "."):
+        cand = lab_root / "projects" / slug
+        if (cand / "research_state.json").is_file():
+            return cand
+    return lab_root
+
+
+def find_repo_root(start: Path | None = None) -> Path:
+    """Resolve active project root (respecting switched projects/<slug> when start is None)."""
+    if start is not None:
+        return _find_base_root(start)
+    base = _find_base_root(None)
+    if (base / "bin" / "_common.py").is_file():
+        return resolve_active_project(base)
+    return base
 
 
 def utc_now_iso() -> str:
