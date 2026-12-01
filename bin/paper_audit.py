@@ -24,6 +24,7 @@ from typing import Any
 
 from _common import atomic_write_text, find_repo_root, read_jsonl
 from lit_fetch import existing_bib_keys, verify_bibtex
+from live_events import emit_event
 from state import load_state, update_state
 
 CITE_RE = re.compile(r"\\cite[a-zA-Z*]*\s*(?:\[[^\]]*\]\s*)*\{([^}]+)\}")
@@ -376,6 +377,15 @@ def main(argv: list[str] | None = None) -> int:
     report_path = root / "paper" / "audit_report.md"
     atomic_write_text(report_path, "\n".join(lines) + "\n")
     update_state(root, {"audit_status": "passed" if passed else "failed"})
+    emit_event(
+        root,
+        agent="paper-writer",
+        event_type="PaperAudit",
+        status="IDLE" if passed else "ERROR",
+        task=args.tex,
+        tool="paper_audit",
+        detail=f"Verdict={'PASS' if passed else 'FAIL'} ({len(errors)} errors, {len(warnings)} warnings)",
+    )
 
     if args.emit_vlm_prompt:
         emit_vlm_prompt(root, args.tex)

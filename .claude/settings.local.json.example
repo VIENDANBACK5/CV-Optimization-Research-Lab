@@ -9,6 +9,8 @@
       "Bash(python bin/exp_runner.py:*)",
       "Bash(python bin/git_lab.py:*)",
       "Bash(python bin/orchestrator.py:*)",
+      "Bash(python bin/live_events.py:*)",
+      "Bash(python bin/live_dashboard.py:*)",
       "Bash(python bin/plot_results.py:*)",
       "Bash(python bin/paper_audit.py:*)",
       "Bash(python bin/meta_learn.py:*)",

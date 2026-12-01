@@ -15,6 +15,7 @@ from pathlib import Path
 from typing import Any
 
 from _common import atomic_write_json, find_repo_root, git_info, run_git, utc_now_iso
+from live_events import emit_event
 from state import load_state, update_state
 
 
@@ -114,6 +115,7 @@ def spawn_worktree(
             "notes": f"Spawned isolated worktree {branch} (parent={parent_exp})",
         },
     )
+    emit_event(root, agent="experiment-coder", event_type="WorktreeSpawn", task=name, tool="git_lab", detail=f"{branch} (parent={parent_exp})")
     return wt_dir
 
 
@@ -159,6 +161,7 @@ def land_worktree(
             "notes": f"Landed winning branch {branch} into {dest_branch}",
         },
     )
+    emit_event(root, agent="experiment-coder", event_type="WorktreeLand", task=name, tool="git_lab", detail=f"merged {branch} -> {dest_branch}")
     return git_info(root)
 
 

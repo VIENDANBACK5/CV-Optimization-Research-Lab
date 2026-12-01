@@ -20,6 +20,8 @@ import eval_guard     # noqa: E402
 import exp_runner     # noqa: E402
 import git_lab        # noqa: E402
 import lit_fetch      # noqa: E402
+import live_dashboard # noqa: E402
+import live_events    # noqa: E402
 import meta_learn     # noqa: E402
 import orchestrator   # noqa: E402
 import paper_audit    # noqa: E402
@@ -437,6 +439,89 @@ class TestSyncSanityAndBenchmark(TempWorkspaceMixin, unittest.TestCase):
         self.assertEqual(res_go["rounds_executed"], 2)
         self.assertTrue((ws / "paper" / "critic_review.md").is_file())
         self.assertEqual(state.load_state(ws)["gate_decision"], "GO")
+
+    def test_live_events_hooks_and_web_dashboard_sse(self) -> None:
+        import io
+        import urllib.request
+
+        ws = self.make_workspace()
+        # 1. Process Claude Code hook payloads
+        live_events.process_claude_hook(ws, {"hook_event_name": "SessionStart", "session_id": "s1"})
+        live_events.process_claude_hook(
+            ws,
+            {
+                "hook_event_name": "SubagentStart",
+                "agent_id": "sub_1",
+                "agent_type": "method-theorist",
+                "description": "Design bounded loss",
+            },
+        )
+        live_events.process_claude_hook(
+            ws,
+            {
+                "hook_event_name": "PreToolUse",
+                "agent_id": "sub_1",
+                "tool_name": "Edit",
+                "tool_input": {"file_path": "method/proposal.md"},
+            },
+        )
+        fleet = live_events.load_fleet(ws)
+        self.assertEqual(fleet["seats"]["method-theorist"]["status"], "RUNNING")
+        self.assertEqual(fleet["seats"]["method-theorist"]["tool"], "Edit")
+
+        live_events.process_claude_hook(ws, {"hook_event_name": "SubagentStop", "agent_id": "sub_1"})
+        fleet2 = live_events.load_fleet(ws)
+        self.assertEqual(fleet2["seats"]["method-theorist"]["status"], "IDLE")
+
+        # Hook CLI must always exit 0 even on bad stdin
+        old_stdin = sys.stdin
+        try:
+            sys.stdin = io.StringIO("{not-valid-json")
+            rc_hook = live_events.main(["--root", str(ws), "hook"])
+            self.assertEqual(rc_hook, 0)
+        finally:
+            sys.stdin = old_stdin
+
+        # 2. Spin up real HTTP+SSE dashboard on ephemeral port
+        (ws / "experiments" / "h1").mkdir(parents=True, exist_ok=True)
+        (ws / "experiments" / "h1" / "run.log").write_text("epoch 1 loss=0.42\n", encoding="utf-8")
+        srv = live_dashboard.start_server(ws, host="127.0.0.1", port=0)
+        t = threading.Thread(target=srv.serve_forever, daemon=True)
+        t.start()
+        try:
+            port = srv.server_address[1]
+            base = f"http://127.0.0.1:{port}"
+
+            html_body = urllib.request.urlopen(f"{base}/", timeout=5).read().decode("utf-8")
+            self.assertIn("Live Agent Fleet", html_body)
+
+            snap = json.loads(urllib.request.urlopen(f"{base}/api/snapshot", timeout=5).read().decode("utf-8"))
+            self.assertIn("fleet", snap)
+            self.assertIn("seats", snap["fleet"])
+
+            log_res = json.loads(urllib.request.urlopen(f"{base}/api/log?exp=h1", timeout=5).read().decode("utf-8"))
+            self.assertIn("epoch 1 loss=0.42", log_res["text"])
+
+            # POST demo_burst action
+            req = urllib.request.Request(
+                f"{base}/api/action",
+                data=json.dumps({"action": "demo_burst"}).encode("utf-8"),
+                headers={"Content-Type": "application/json"},
+                method="POST",
+            )
+            act_res = json.loads(urllib.request.urlopen(req, timeout=5).read().decode("utf-8"))
+            self.assertTrue(act_res["ok"])
+
+            # Read first SSE frame from /api/stream
+            with urllib.request.urlopen(f"{base}/api/stream", timeout=5) as sse:
+                line = sse.readline().decode("utf-8")
+                self.assertTrue(line.startswith("data: "), msg=f"Unexpected SSE line: {line!r}")
+                sse_snap = json.loads(line[6:])
+                self.assertEqual(sse_snap["fleet"]["seats"]["codex-reviewer"]["status"], "RUNNING")
+        finally:
+            srv.shutdown()
+            srv.server_close()
+            t.join(timeout=2)
 
 
 if __name__ == "__main__":

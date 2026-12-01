@@ -27,6 +27,8 @@ Kiến trúc kết hợp kỷ luật thực chiến từ:
 | Script | Chức năng chính |
 |---|---|
 | `bin/orchestrator.py` | **State-machine controller** kiểm tra cổng chuyển pha (`status`, `advance`), phản biện đối kháng đa vòng (`debate` Claude ↔ Codex), đánh giá Inner/Outer loop & tự động `PIVOT` (`outer-eval`, `pivot`), điều phối `loop` và báo cáo `report-html`. |
+| `bin/live_dashboard.py` | **Live Web Dashboard (PequalNp / Shipyard style)**: web server SSE thời gian thực (`127.0.0.1:8765`) hiển thị Live Agent Fleet, Pipeline 9 pha, SVG Trajectory, Exploration Tree, Debate Stream & GPU log tail. |
+| `bin/live_events.py` | **Claude Code Hooks & Telemetry Collector**: nhận hook JSON từ `.claude/settings.json` (`SubagentStart/Stop`, `Pre/PostToolUse`, `Stop`) và các tool `bin/` để stream lên Live Dashboard. |
 | `bin/eval_guard.py` | **Chống reward hacking**: băm SHA-256 các script/config đánh giá (`lock`, `verify`, `unlock`) để chặn chỉnh sửa metric giữa chừng. |
 | `bin/exp_runner.py` | **Runner thực nghiệm nghiêm ngặt**: chặn trước khi có baseline, chặn khi `eval_guard` bị sửa, kiểm tra `NaN`/`Inf`/`OOM`/`metrics.json` chặt chẽ, hỗ trợ `--seeds 0,1,2` (mean ± std), `--fair-budget` (Params/FLOPs/Epochs), `--eval-cmd` tách biệt, và `--auto-commit` / `--auto-rollback`. |
 | `bin/git_lab.py` | **Git worktree & Progressive Tree Search**: `init-git`, `spawn` worktree `.worktrees/<exp>`, `land` nhánh thắng, `prune` nhánh thua, xem cây `tree`. |
@@ -50,7 +52,11 @@ python bin/env_doctor.py
 python -m unittest discover -s tests -v
 python bin/bench_harness.py
 
-# 2. Xem trạng thái, route Orchestra skill, phản biện chéo & điều phối pipeline
+# 2. Mở Web Dashboard trực quan live (kiểu PequalNp / Shipyard) trước hoặc song song khi chạy claude
+python bin/live_dashboard.py --open
+# (Hoặc xem demo các con agent chạy thử ngay: python bin/live_dashboard.py --demo --open)
+
+# 3. Xem trạng thái, route Orchestra skill, phản biện chéo & điều phối pipeline
 python bin/orchestrator.py status
 python bin/skill_bridge.py route experimenting
 python bin/orchestrator.py debate --target method --rounds 2 --proposer-backend claude --critic-backend codex

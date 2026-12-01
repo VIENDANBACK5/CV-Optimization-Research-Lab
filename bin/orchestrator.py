@@ -22,6 +22,7 @@ from typing import Any
 from _common import atomic_write_text, find_repo_root, read_jsonl, utc_now_iso
 from eval_guard import verify_eval
 from lit_fetch import existing_bib_keys
+from live_events import emit_event
 from paper_audit import audit_paper
 from skill_bridge import route_for_stage
 from state import STAGE_ORDER, load_state, update_state
@@ -226,6 +227,7 @@ def advance_stage(root: Path, *, require_multiseed: bool = False) -> tuple[bool,
     if cur == "critic_gate" and str(state.get("gate_decision") or "").upper() == "NO-GO":
         update_state(root, {"stage": "method", "status": "idle", "notes": "Critic Gate NO-GO -> returned to method"})
         _append_research_log(root, "critic_gate->method", "NO-GO_ROUTING", str(state.get("active_hypothesis") or ""), "Returned to method-theorist")
+        emit_event(root, agent="coordinator", event_type="StageRoute", status="IDLE", task="critic_gate -> method", detail="NO-GO routing")
         return True, "method", []
 
     ok, missing = check_stage_exit_gate(root, cur, require_multiseed=require_multiseed)
@@ -237,6 +239,7 @@ def advance_stage(root: Path, *, require_multiseed: bool = False) -> tuple[bool,
     new_status = "passed" if nxt == "done" else "idle"
     update_state(root, {"stage": nxt, "status": new_status, "notes": f"Orchestrator advanced {cur} -> {nxt}"})
     _append_research_log(root, f"{cur}->{nxt}", "ADVANCE", str(state.get("active_hypothesis") or ""), "Gate passed")
+    emit_event(root, agent="coordinator", event_type="StageAdvance", status="IDLE", task=f"{cur} -> {nxt}", detail="Exit gate passed")
     return True, nxt, []
 
 
@@ -257,6 +260,7 @@ def pivot_stage(root: Path, *, target: str = "method", reason: str = "Outer loop
         },
     )
     _append_research_log(root, f"{state.get('stage')}->{target}", "PIVOT", str(state.get("active_hypothesis") or ""), reason)
+    emit_event(root, agent="coordinator", event_type="OuterPivot", status="IDLE", task=f"PIVOT -> {target}", detail=reason)
     return target
 
 
@@ -415,6 +419,7 @@ def _dispatch_backend(
     round_num: int = 0,
     out_file: Path | None = None,
     capture_output: bool = False,
+    write_access: bool = True,
 ) -> tuple[int, str]:
     pf = prompt_file or (root / ".locks" / "next_prompt.md")
     atomic_write_text(pf, prompt + "\n")
@@ -445,8 +450,9 @@ def _dispatch_backend(
         print(prompt)
         return 0, ""
     if backend == "claude":
+        cmd_c = ["claude", "-p", *(["--permission-mode", "acceptEdits"] if write_access else []), prompt]
         proc = subprocess.run(
-            ["claude", "-p", prompt],
+            cmd_c,
             cwd=str(root),
             stdout=subprocess.PIPE if capture_output else None,
             stderr=subprocess.STDOUT if capture_output else None,
@@ -457,8 +463,9 @@ def _dispatch_backend(
             print(out, end="" if out.endswith("\n") else "\n")
         return proc.returncode, out
     if backend == "codex":
+        cmd_x = ["codex", "exec", *(["-s", "workspace-write"] if write_access else []), prompt]
         proc = subprocess.run(
-            ["codex", "exec", prompt],
+            cmd_x,
             cwd=str(root),
             stdout=subprocess.PIPE if capture_output else None,
             stderr=subprocess.STDOUT if capture_output else None,
@@ -586,6 +593,14 @@ def run_debate(
 
         # In prompt-only mode without pre-written round file, emit prompt and pause cleanly
         if critic_backend == "prompt" and not critic_cmd and not c_file.is_file():
+            emit_event(
+                root,
+                agent="codex-reviewer" if critic_backend == "codex" else critic_role,
+                event_type="DebatePrompt",
+                status="IDLE",
+                task=f"Round {rnd}/{rounds} ({target})",
+                detail=f"Awaiting {c_file.name}",
+            )
             _dispatch_backend(
                 root,
                 spec["stage"],
@@ -606,6 +621,10 @@ def run_debate(
                 "history": history,
             }
 
+        c_seat = "codex-reviewer" if critic_backend == "codex" else critic_role
+        emit_event(root, agent=c_seat, event_type="DebateCriticStart", status="RUNNING", task=f"Round {rnd}/{rounds} ({target})", tool=critic_backend)
+        if c_file.is_file() and (critic_cmd or critic_backend != "prompt"):
+            c_file.unlink()
         c_rc, c_stdout = _dispatch_backend(
             root,
             spec["stage"],
@@ -617,11 +636,13 @@ def run_debate(
             round_num=rnd,
             out_file=c_file,
             capture_output=True,
+            write_access=False,
         )
         if not c_file.is_file() or c_file.stat().st_size == 0:
             if c_stdout.strip():
                 atomic_write_text(c_file, c_stdout.rstrip() + "\n")
             else:
+                emit_event(root, agent=c_seat, event_type="DebateCriticError", status="ERROR", detail=f"rc={c_rc}")
                 raise RuntimeError(
                     f"Critic turn round {rnd} (rc={c_rc}) produced neither {c_file} nor stdout."
                 )
@@ -629,6 +650,15 @@ def run_debate(
         final_critic_text = c_file.read_text(encoding="utf-8", errors="replace")
         verdict = extract_debate_verdict(final_critic_text)
         scores = extract_dimension_scores(final_critic_text)
+        emit_event(
+            root,
+            agent=c_seat,
+            event_type="DebateCriticEnd",
+            status="IDLE",
+            task=f"Round {rnd}/{rounds} ({target})",
+            detail=f"VERDICT={verdict}",
+            metadata={"scores": scores},
+        )
         round_rec: dict[str, Any] = {
             "round": rnd,
             "critic_backend": "custom" if critic_cmd else critic_backend,
@@ -680,6 +710,10 @@ def run_debate(
                 "history": history,
             }
 
+        p_seat = "codex-reviewer" if proposer_backend == "codex" else proposer_role
+        emit_event(root, agent=p_seat, event_type="DebateRebuttalStart", status="RUNNING", task=f"Round {rnd}/{rounds} ({target})", tool=proposer_backend)
+        if r_file.is_file() and (proposer_cmd or proposer_backend != "prompt"):
+            r_file.unlink()
         p_rc, p_stdout = _dispatch_backend(
             root,
             spec["stage"],
@@ -691,14 +725,17 @@ def run_debate(
             round_num=rnd,
             out_file=r_file,
             capture_output=True,
+            write_access=True,
         )
         if not r_file.is_file() or r_file.stat().st_size == 0:
             if p_stdout.strip():
                 atomic_write_text(r_file, p_stdout.rstrip() + "\n")
             else:
+                emit_event(root, agent=p_seat, event_type="DebateRebuttalError", status="ERROR", detail=f"rc={p_rc}")
                 raise RuntimeError(
                     f"Proposer rebuttal round {rnd} (rc={p_rc}) produced neither {r_file} nor stdout."
                 )
+        emit_event(root, agent=p_seat, event_type="DebateRebuttalEnd", status="IDLE", task=f"Round {rnd}/{rounds} ({target})", detail="Updated artifacts")
 
         round_rec["proposer_backend"] = "custom" if proposer_cmd else proposer_backend
         round_rec["rebuttal_file"] = str(r_file.relative_to(root).as_posix())

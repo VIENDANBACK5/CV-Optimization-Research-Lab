@@ -16,6 +16,7 @@ from pathlib import Path
 from typing import Any
 
 from _common import atomic_write_json, find_repo_root, sha256_file, utc_now_iso
+from live_events import emit_event
 from state import load_state, update_state
 
 MANIFEST_REL = Path(".locks") / "eval_manifest.json"
@@ -86,6 +87,7 @@ def lock_eval(root: Path, targets: list[str], *, note: str = "") -> dict[str, An
             "notes": f"eval locked ({len(files_map)} file(s))" + (f": {note}" if note else ""),
         },
     )
+    emit_event(root, agent="coordinator", event_type="EvalLock", task="eval_guard", tool="sha256", detail=f"locked {len(files_map)} file(s)")
     return doc
 
 

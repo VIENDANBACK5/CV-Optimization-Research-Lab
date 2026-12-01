@@ -123,6 +123,12 @@ def main() -> int:
     global_cnt = sum(1 for v in catalog.values() if str(v.get("source", "")).startswith("global"))
     print(f"  [OK] skill_bridge catalog: {len(catalog)} total skill(s) ({global_cnt} external/Orchestra detected)")
 
+    if (root / ".claude" / "settings.json").is_file():
+        print("  [OK] Claude Code live hooks configured (.claude/settings.json)")
+    else:
+        print("  [WARN] Missing .claude/settings.json hooks for live fleet UI")
+        warns += 1
+
     print(f"Summary: {errs} error(s), {warns} warning(s)")
     return 1 if errs else 0
 

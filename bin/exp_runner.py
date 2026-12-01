@@ -28,6 +28,7 @@ from _common import (
     utc_now_iso,
 )
 from eval_guard import verify_eval
+from live_events import emit_event
 from state import load_state, update_state
 
 ANOMALY_RE = re.compile(r"\b(nan|inf|-inf|cuda out of memory|runtimeerror)\b", re.IGNORECASE)
@@ -334,6 +335,15 @@ def run_experiment(
     seed_list: list[int | None] = list(seeds) if seeds else [None]
     print(f"exp_runner: waiting for gpu_exp lock ({name}) ...")
     with CrossPlatformLock(lock_path, timeout_sec=float(timeout_sec)):
+        emit_event(
+            root,
+            agent="experiment-coder",
+            event_type="ExperimentStart",
+            status="RUNNING",
+            task=f"{name} ({hypothesis or name})",
+            tool="exp_runner",
+            detail=f"metric={metric_key} seeds={seeds or ['single']}",
+        )
         update_state(
             root,
             {
@@ -522,6 +532,16 @@ def run_experiment(
             updates["notes"] = f"{name}: {decision} ({metric_key}={metric_val}{std_txt}, {wall_sec}s)"
 
         update_state(root, updates)
+        emit_event(
+            root,
+            agent="experiment-coder",
+            event_type="ExperimentEnd",
+            status="IDLE" if ok else "ERROR",
+            task=name,
+            tool="exp_runner",
+            detail=f"{decision} {metric_key}={record['metric_value']} ({wall_sec}s)"
+            + (f" anomalies={anomalies}" if anomalies else ""),
+        )
         print(
             f"exp_runner: {name} rc={rc} wall={wall_sec}s "
             f"{metric_key}={record['metric_value']} decision={decision}"
