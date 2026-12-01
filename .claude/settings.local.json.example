@@ -1,0 +1,23 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(python bin/state.py:*)",
+      "Bash(python bin/env_doctor.py:*)",
+      "Bash(python bin/lit_fetch.py:*)",
+      "Bash(python bin/pdf_extract.py:*)",
+      "Bash(python bin/eval_guard.py:*)",
+      "Bash(python bin/exp_runner.py:*)",
+      "Bash(python bin/git_lab.py:*)",
+      "Bash(python bin/orchestrator.py:*)",
+      "Bash(python bin/plot_results.py:*)",
+      "Bash(python bin/paper_audit.py:*)",
+      "Bash(python bin/meta_learn.py:*)",
+      "Bash(python bin/sync_agents.py:*)",
+      "Bash(python bin/bench_harness.py:*)",
+      "Bash(python -m unittest:*)",
+      "Bash(git status:*)",
+      "Bash(git diff:*)",
+      "Bash(git log:*)"
+    ]
+  }
+}

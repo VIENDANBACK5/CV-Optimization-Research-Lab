@@ -1,0 +1,24 @@
+# CV & Optimization Research Lab (Codex CLI Rules)
+
+Workspace này dùng chung giữa **Claude Code** (Claude Pro) và **Codex CLI** (ChatGPT Plus) trên **Windows** và **Ubuntu GPU SSH**.
+
+## Cách đọc trạng thái & Playbook khi vào phiên
+1. Chạy `python bin/orchestrator.py status` (đọc `research_state.json`, kiểm tra cổng chuyển pha).
+2. Đọc `findings.md` (bộ nhớ dài hạn & các ràng buộc/lỗi đã học — KHÔNG lặp lại sai lầm cũ) và tra cứu kinh nghiệm liên dự án: `python bin/meta_learn.py query "<topic>"`.
+3. Đọc playbook đúng vai trò được giao trong `.agents/roles/` (đồng bộ 1-1 từ `.claude/agents/` qua `python bin/sync_agents.py`):
+   - `lit-reviewer.md` · `paper-analyst.md` · `method-theorist.md` · `critic-gate.md` · `experiment-coder.md` · `paper-writer.md`
+4. Kiểm tra môi trường nếu vừa chuyển từ Windows sang Ubuntu GPU: `python bin/env_doctor.py`.
+
+## Vai trò thế mạnh khi chạy Codex CLI
+- **Phản biện toán & method (`method/proposal.md`, `method/math_proofs.md`):** kiểm tra đạo hàm, tính hội tụ, bất đẳng thức, điều kiện biên (zero division, degenerate bboxes, numerical stability) theo `.agents/roles/critic-gate.md`.
+- **Code & Sanity check CV (`experiments/`, `src/`):**
+  - Luôn thực hiện `/cv-sanity-check` và dùng helper trong `src/sanity.py` (shape check, gradient flow, AMP finite, 1-batch overfit) trước khi train lâu.
+  - Khóa file eval bất biến: `python bin/eval_guard.py lock <eval_paths>`.
+  - Cô lập thử nghiệm bằng worktree nếu chạy nhiều hướng: `python bin/git_lab.py spawn <exp>`.
+  - Mọi lần chạy benchmark/train phải bọc qua:
+    `python bin/exp_runner.py --name <exp_name> --require-baseline --fair-budget --metric-key <key> -- <command>`
+- **Tra cứu & kiểm chứng BibTeX thật / PDF:**
+  - `python bin/lit_fetch.py arxiv "<query>" --append-bib literature/references.bib`
+  - `python bin/pdf_extract.py <paper.pdf>`
+- **Bàn giao lại cho Claude / người dùng:**
+  Cập nhật `findings.md`, `research_log.md`, chạy `python bin/orchestrator.py advance` (hoặc `python bin/state.py set ...`) trước khi kết thúc phiên.

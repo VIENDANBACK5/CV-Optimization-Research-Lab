@@ -1,0 +1,51 @@
+# Python & Virtualenvs
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+*.egg-info/
+.pytest_cache/
+
+# Heavy ML / CV Artifacts (keep raw metrics.json & small charts; exclude weights/datasets)
+data/
+datasets/
+checkpoints/
+weights/
+*.pt
+*.pth
+*.ckpt
+*.safetensors
+*.onnx
+*.bin
+*.h5
+*.tar
+*.zip
+*.gz
+*.mp4
+*.avi
+experiments/*/runs/
+experiments/*/logs/*.log
+experiments/*/*.png
+!paper/figures/*.png
+!paper/figures/*.pdf
+
+# Harness runtime locks, worktrees & local settings
+.locks/
+.worktrees/
+literature/extracted/
+.claude/settings.local.json
+.env
+
+# LaTeX build artifacts
+paper/*.aux
+paper/*.bbl
+paper/*.blg
+paper/*.log
+paper/*.out
+paper/*.toc
+paper/*.fdb_latexmk
+paper/*.fls
+paper/*.synctex.gz
+paper/*.pdf
+!paper/figures/*.pdf

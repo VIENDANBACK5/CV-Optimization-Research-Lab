@@ -1,0 +1,364 @@
+"""Cross-platform unit & integration tests for cv-opt-research-lab harness tools."""
+
+from __future__ import annotations
+
+import importlib.util
+import json
+import shutil
+import sys
+import tempfile
+import threading
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "bin"))
+sys.path.insert(0, str(ROOT))
+
+import bench_harness  # noqa: E402
+import eval_guard     # noqa: E402
+import exp_runner     # noqa: E402
+import git_lab        # noqa: E402
+import lit_fetch      # noqa: E402
+import meta_learn     # noqa: E402
+import orchestrator   # noqa: E402
+import paper_audit    # noqa: E402
+import pdf_extract    # noqa: E402
+import plot_results   # noqa: E402
+import state          # noqa: E402
+import sync_agents    # noqa: E402
+from src import sanity as cv_sanity  # noqa: E402
+
+
+class TempWorkspaceMixin:
+    def make_workspace(self) -> Path:
+        tmp = Path(tempfile.mkdtemp(prefix="cv_lab_test_"))
+        self.addCleanup(lambda: shutil.rmtree(tmp, ignore_errors=True))
+        for d in [
+            "literature/papers",
+            "method",
+            "experiments",
+            "paper/figures",
+            "src",
+            ".claude/skills/demo",
+            ".claude/agents",
+        ]:
+            (tmp / d).mkdir(parents=True, exist_ok=True)
+        (tmp / "experiments" / "trajectory.jsonl").write_text("", encoding="utf-8")
+        (tmp / "literature" / "references.bib").write_text("", encoding="utf-8")
+        (tmp / "findings.md").write_text("# Findings\n\n## Lessons & Constraints\n", encoding="utf-8")
+        (tmp / ".gitignore").write_text(".locks/\n.worktrees/\n", encoding="utf-8")
+        (tmp / ".claude" / "skills" / "demo" / "SKILL.md").write_text("# Demo\n", encoding="utf-8")
+        (tmp / ".claude" / "agents" / "critic-gate.md").write_text(
+            "---\nname: critic-gate\ndescription: Adversarial Reviewer\nmodel: sonnet\n---\nReview math.\n",
+            encoding="utf-8",
+        )
+        state.main(["--root", str(tmp), "init"])
+        return tmp
+
+
+class TestStateAndLock(TempWorkspaceMixin, unittest.TestCase):
+    def test_state_set_get_and_gate(self) -> None:
+        ws = self.make_workspace()
+        rc = state.main(["--root", str(ws), "set", "topic=ViT", "iteration=2", "baseline_reproduced=true"])
+        self.assertEqual(rc, 0)
+        doc = state.load_state(ws)
+        self.assertEqual(doc["topic"], "ViT")
+        self.assertEqual(doc["iteration"], 2)
+        self.assertIs(doc["baseline_reproduced"], True)
+
+        state.main(["--root", str(ws), "gate", "GO", "--note", "math checked"])
+        doc = state.load_state(ws)
+        self.assertEqual(doc["gate_decision"], "GO")
+        self.assertEqual(doc["notes"], "math checked")
+
+        # Invalid stage rejected
+        rc_bad = state.main(["--root", str(ws), "set", "stage=invalid_phase"])
+        self.assertEqual(rc_bad, 2)
+
+    def test_concurrent_state_updates_preserve_keys(self) -> None:
+        ws = self.make_workspace()
+        errors: list[Exception] = []
+
+        def worker(idx: int) -> None:
+            try:
+                state.update_state(ws, {f"k_{idx}": idx})
+            except Exception as exc:
+                errors.append(exc)
+
+        threads = [threading.Thread(target=worker, args=(i,)) for i in range(10)]
+        for t in threads:
+            t.start()
+        for t in threads:
+            t.join()
+
+        self.assertEqual(errors, [])
+        doc = state.load_state(ws)
+        for i in range(10):
+            self.assertEqual(doc[f"k_{i}"], i)
+
+
+class TestLitFetchAndPdfExtract(TempWorkspaceMixin, unittest.TestCase):
+    def test_parse_arxiv_atom_and_dedup_append(self) -> None:
+        ws = self.make_workspace()
+        xml = b"""<?xml version="1.0" encoding="UTF-8"?>
+        <feed xmlns="http://www.w3.org/2005/Atom">
+          <entry>
+            <id>http://arxiv.org/abs/2010.11929v2</id>
+            <published>2020-10-22T00:00:00Z</published>
+            <title>An Image is Worth 16x16 Words: Transformers for Image Recognition at Scale</title>
+            <summary>Vision Transformer summary.</summary>
+            <author><name>Alexey Dosovitskiy</name></author>
+            <author><name>Lucas Beyer</name></author>
+          </entry>
+        </feed>"""
+        recs = lit_fetch.parse_arxiv_atom(xml)
+        self.assertEqual(len(recs), 1)
+        self.assertEqual(recs[0].arxiv_id, "2010.11929")
+        self.assertEqual(recs[0].year, "2020")
+        self.assertEqual(recs[0].key, "dosovitskiy2020image")
+
+        bib = ws / "literature" / "references.bib"
+        self.assertEqual(lit_fetch.append_bibtex(bib, recs), 1)
+        self.assertEqual(lit_fetch.append_bibtex(bib, recs), 0)
+        self.assertIn("dosovitskiy2020image", lit_fetch.existing_bib_keys(bib))
+
+    def test_parse_crossref_conference_and_openalex(self) -> None:
+        rec = lit_fetch.parse_crossref_item({
+            "title": ["Deep Residual Learning for Image Recognition"],
+            "DOI": "10.1109/CVPR.2016.90",
+            "author": [{"given": "Kaiming", "family": "He"}],
+            "issued": {"date-parts": [[2016, 6]]},
+            "container-title": ["CVPR"],
+        })
+        self.assertIsNotNone(rec)
+        assert rec is not None
+        self.assertEqual(rec.key, "he2016deep")
+        self.assertIn("@inproceedings{he2016deep,", rec.to_bibtex())
+
+        oa = lit_fetch.parse_openalex_item({
+            "title": "AdamW Weight Decay Regularization",
+            "publication_year": 2019,
+            "doi": "https://doi.org/10.1000/adamw",
+            "authorships": [{"author": {"display_name": "Ilya Loshchilov"}}],
+            "primary_location": {"source": {"display_name": "ICLR"}},
+            "abstract_inverted_index": {"Decoupled": [0], "weight": [1], "decay": [2]},
+        })
+        self.assertIsNotNone(oa)
+        assert oa is not None
+        self.assertEqual(oa.abstract, "Decoupled weight decay")
+        self.assertIn("@inproceedings{", oa.to_bibtex())
+
+    def test_verify_bib_and_context_check(self) -> None:
+        ws = self.make_workspace()
+        bib = ws / "literature" / "references.bib"
+        bib.write_text(
+            "@inproceedings{he2016deep,\n"
+            "  title={{Deep Residual Learning for Image Recognition}},\n"
+            "  author={Kaiming He},\n"
+            "  booktitle={CVPR},\n"
+            "  year={2016},\n"
+            "  doi={10.1109/CVPR.2016.90}\n"
+            "}\n",
+            encoding="utf-8",
+        )
+        tex = ws / "paper" / "main.tex"
+        tex.write_text("Deep residual learning improves image recognition \\cite{he2016deep}.\n", encoding="utf-8")
+        ok, errs, warns = lit_fetch.verify_bibtex(bib, online=False, tex_path=tex)
+        self.assertTrue(ok, msg=f"errs={errs}")
+        self.assertEqual(warns, [])
+
+    @unittest.skipUnless(importlib.util.find_spec("pymupdf") is not None, "pymupdf not installed")
+    def test_pdf_extract_real_pdf(self) -> None:
+        import pymupdf  # type: ignore
+
+        ws = self.make_workspace()
+        pdf_p = ws / "literature" / "mini.pdf"
+        doc = pymupdf.open()
+        page = doc.new_page()
+        page.insert_text((72, 72), "Abstract\nWe optimize bounding box IoU.\nTable 1: Main results.")
+        doc.save(str(pdf_p))
+        doc.close()
+
+        summary = pdf_extract.extract_pdf(pdf_p, ws / "literature" / "extracted" / "mini", render_pages=True)
+        self.assertEqual(summary["pages"], 1)
+        self.assertEqual(summary["rendered_pages"], 1)
+        self.assertTrue((ws / "literature" / "extracted" / "mini" / "full_text.md").is_file())
+        self.assertTrue((ws / "literature" / "extracted" / "mini" / "clues.md").is_file())
+
+
+class TestExpRunnerEvalGuardAndAudit(TempWorkspaceMixin, unittest.TestCase):
+    def test_exp_runner_strict_bugs_and_eval_guard(self) -> None:
+        ws = self.make_workspace()
+
+        # 1. Blocked before baseline
+        rc_blocked = exp_runner.run_experiment(
+            ws, "h1", [sys.executable, "-c", "print('ok')"], require_baseline=True
+        )
+        self.assertEqual(rc_blocked, 3)
+
+        # 2. Missing metrics.json or NaN/bool metrics must DISCARD even when rc == 0
+        rc_no_json = exp_runner.run_experiment(
+            ws, "no_json", [sys.executable, "-c", "print('ok')"], is_baseline=True
+        )
+        self.assertNotEqual(rc_no_json, 0)
+        self.assertFalse(state.load_state(ws)["baseline_reproduced"])
+
+        (ws / "experiments" / "bool_metric").mkdir(parents=True, exist_ok=True)
+        rc_bool = exp_runner.run_experiment(
+            ws,
+            "bool_metric",
+            [sys.executable, "-c", "import pathlib; pathlib.Path('experiments/bool_metric/metrics.json').write_text('{\"val_map\": true}')"],
+            is_baseline=True,
+            metric_key="val_map",
+        )
+        self.assertNotEqual(rc_bool, 0)
+
+        (ws / "experiments" / "nan_json").mkdir(parents=True, exist_ok=True)
+        rc_nan_json = exp_runner.run_experiment(
+            ws,
+            "nan_json",
+            [sys.executable, "-c", "import pathlib; pathlib.Path('experiments/nan_json/metrics.json').write_text('{\"val_map\": NaN}')"],
+            is_baseline=True,
+            metric_key="val_map",
+        )
+        self.assertNotEqual(rc_nan_json, 0)
+
+        # 3. Eval lock anti-tamper check
+        eval_file = ws / "src" / "eval_fn.py"
+        eval_file.write_text(
+            "import json, os, pathlib\n"
+            "pathlib.Path(os.environ['CV_LAB_METRICS_PATH']).write_text(json.dumps({'val_map': 42.5, 'params_m': 10.0}))\n",
+            encoding="utf-8",
+        )
+        eval_guard.lock_eval(ws, ["src/eval_fn.py"])
+        eval_file.write_text("# hacked\n", encoding="utf-8")
+        rc_tamper = exp_runner.run_experiment(
+            ws, "baseline", [sys.executable, "-c", "print('x')"], is_baseline=True, metric_key="val_map"
+        )
+        self.assertEqual(rc_tamper, 4)
+
+        # Restore & re-verify
+        eval_file.write_text(
+            "import json, os, pathlib\n"
+            "pathlib.Path(os.environ['CV_LAB_METRICS_PATH']).write_text(json.dumps({'val_map': 42.5, 'params_m': 10.0}))\n",
+            encoding="utf-8",
+        )
+        rc_base = exp_runner.run_experiment(
+            ws,
+            "baseline",
+            [sys.executable, "-c", "print('train done')"],
+            eval_cmd=[sys.executable, "src/eval_fn.py"],
+            is_baseline=True,
+            require_eval_lock=True,
+            metric_key="val_map",
+        )
+        self.assertEqual(rc_base, 0)
+        self.assertTrue(state.load_state(ws)["baseline_reproduced"])
+
+        # 4. Unfair budget cheat rejected
+        rc_cheat = exp_runner.run_experiment(
+            ws,
+            "h_cheat",
+            [sys.executable, "-c", "import json, pathlib; pathlib.Path('experiments/h_cheat/metrics.json').write_text(json.dumps({'val_map': 60.0, 'params_m': 50.0}))"],
+            require_baseline=True,
+            fair_budget=True,
+            metric_key="val_map",
+        )
+        self.assertNotEqual(rc_cheat, 0)
+
+        # 5. Multi-seed run passes and updates state
+        rc_ms = exp_runner.run_experiment(
+            ws,
+            "h1",
+            [sys.executable, "-c", "import json, os, pathlib; s=int(os.environ['CV_LAB_SEED']); pathlib.Path(os.environ['CV_LAB_METRICS_PATH']).write_text(json.dumps({'val_map': 45.0 + 0.2*s, 'params_m': 10.2}))"],
+            require_baseline=True,
+            fair_budget=True,
+            seeds=[0, 1, 2],
+            metric_key="val_map",
+        )
+        self.assertEqual(rc_ms, 0)
+        doc = state.load_state(ws)
+        self.assertTrue(doc["multi_seed_verified"])
+        self.assertAlmostEqual(doc["best_value"], 45.2, places=3)
+
+        # 6. Paper audit strict GO gate + table number grounding
+        (ws / "literature" / "references.bib").write_text(
+            "@misc{he2016deep, title={ResNet}, author={K. He}, year={2016}, url={https://arxiv.org/abs/1512.03385}}\n",
+            encoding="utf-8",
+        )
+        (ws / "paper" / "figures" / "acc.png").write_bytes(b"\x89PNG\r\n\x1a\npng")
+        tex = ws / "paper" / "main.tex"
+        tex.write_text(
+            "\\documentclass{article}\\begin{document}\n"
+            "Test \\cite{he2016deep} and \\includegraphics{figures/acc.png}.\n"
+            "\\begin{tabular}{lc}\n"
+            "Baseline & 42.5 \\\\\n"
+            "Ours & 45.2 \\\\\n"
+            "\\end{tabular}\n"
+            "\\end{document}\n",
+            encoding="utf-8",
+        )
+        # Should FAIL while gate_decision is pending
+        passed_pending, errs_pending, _ = paper_audit.audit_paper(ws)
+        self.assertFalse(passed_pending)
+        self.assertTrue(any("gate_decision" in e for e in errs_pending))
+
+        state.main(["--root", str(ws), "gate", "GO"])
+        passed_ok, errs_ok, _ = paper_audit.audit_paper(ws, strict_rigor=True)
+        self.assertTrue(passed_ok, msg=f"errs={errs_ok}")
+
+        # Fabricated table number must FAIL
+        tex.write_text(tex.read_text(encoding="utf-8").replace("45.2", "88.8"), encoding="utf-8")
+        passed_fake, errs_fake, _ = paper_audit.audit_paper(ws)
+        self.assertFalse(passed_fake)
+        self.assertTrue(any("88.8" in e for e in errs_fake))
+
+    @unittest.skipUnless(importlib.util.find_spec("matplotlib") is not None, "matplotlib not installed")
+    def test_plot_results_generates_charts_and_manifest(self) -> None:
+        ws = self.make_workspace()
+        (ws / "experiments" / "baseline").mkdir(parents=True, exist_ok=True)
+        exp_runner.run_experiment(
+            ws,
+            "baseline",
+            [sys.executable, "-c", "import json, pathlib; pathlib.Path('experiments/baseline/metrics.json').write_text(json.dumps({'val_map': 40.0, 'flops_g': 15.0}))"],
+            is_baseline=True,
+            metric_key="val_map",
+        )
+        (ws / "experiments" / "h1").mkdir(parents=True, exist_ok=True)
+        exp_runner.run_experiment(
+            ws,
+            "h1",
+            [sys.executable, "-c", "import json, pathlib; pathlib.Path('experiments/h1/metrics.json').write_text(json.dumps({'val_map': 43.5, 'flops_g': 14.5}))"],
+            require_baseline=True,
+            metric_key="val_map",
+        )
+        manifest = plot_results.generate_figures(ws)
+        self.assertIn("trajectory", manifest["figures"])
+        self.assertIn("pareto", manifest["figures"])
+        self.assertTrue((ws / "paper" / "figures" / "manifest.json").is_file())
+
+
+class TestSyncSanityAndBenchmark(TempWorkspaceMixin, unittest.TestCase):
+    def test_sync_skills_and_codex_roles(self) -> None:
+        ws = self.make_workspace()
+        skills, roles = sync_agents.sync_all(ws)
+        self.assertEqual(skills, ["demo"])
+        self.assertEqual(roles, ["critic-gate"])
+        self.assertTrue((ws / ".agents" / "skills" / "demo" / "SKILL.md").is_file())
+        self.assertTrue((ws / ".agents" / "roles" / "critic-gate.md").is_file())
+        self.assertTrue((ws / ".agents" / "roles" / "README.md").is_file())
+
+    def test_cv_sanity_bbox_and_seed(self) -> None:
+        cv_sanity.set_deterministic_seed(123)
+        self.assertEqual(cv_sanity.check_bbox_coordinates([[0.1, 0.2, 0.8, 0.9]], normalized=True), [])
+        issues = cv_sanity.check_bbox_coordinates([[0.8, 0.2, 0.3, 0.9]], normalized=True)
+        self.assertTrue(any("degenerate" in i for i in issues))
+
+    def test_end_to_end_harness_benchmark(self) -> None:
+        report = bench_harness.run_benchmark()
+        self.assertTrue(report["passed"], msg=json.dumps(report, indent=2))
+
+
+if __name__ == "__main__":
+    unittest.main()
