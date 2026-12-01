@@ -3,11 +3,11 @@
 from __future__ import annotations
 
 DASHBOARD_HTML = r"""<!DOCTYPE html>
-<html lang="en">
+<html lang="vi">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>CV = Opt ? — Live Agent Fleet</title>
+<title>CV = Opt ? — Theo dõi đội agent trực tiếp</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;1,6..72,400&display=swap" rel="stylesheet">
@@ -81,7 +81,7 @@ DASHBOARD_HTML = r"""<!DOCTYPE html>
   }
   .nav-inner {
     display: flex; align-items: center; justify-content: space-between; gap: 16px;
-    height: 54px;
+    min-height: 54px; padding-top: 8px; padding-bottom: 8px; flex-wrap: wrap;
   }
   .brand-mark {
     font-family: var(--serif); font-style: italic; font-size: 1.3rem; font-weight: 400;
@@ -91,7 +91,13 @@ DASHBOARD_HTML = r"""<!DOCTYPE html>
   .nav-links { display: flex; align-items: center; gap: 20px; font-size: 0.875rem; color: var(--ink-2); }
   .nav-links a { color: inherit; text-decoration: none; transition: color 0.15s; }
   .nav-links a:hover { color: var(--ink); }
-  .nav-actions { display: flex; align-items: center; gap: 8px; }
+  .nav-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .action-status { padding: 8px 0; font-size: 0.84rem; color: var(--ink-2); }
+  .action-status.error { color: var(--red); }
+  .demo-banner { padding: 10px 14px; background: #F4E3BF; border: 1px solid #E0A43A; border-radius: 8px; margin-top: 14px; }
+  button:focus-visible, a:focus-visible, input:focus-visible { outline: 2px solid var(--blue); outline-offset: 3px; }
+  .btn:disabled { opacity: 0.6; cursor: wait; }
+  #seatLayer { display: contents; }
 
   .btn {
     cursor: pointer; font-family: var(--sans); font-size: 0.8rem; font-weight: 500;
@@ -270,10 +276,10 @@ DASHBOARD_HTML = r"""<!DOCTYPE html>
 
   /* Hub Spatial Layout (Rings + Central Disc) */
   .org-stage {
-    position: relative; z-index: 3; width: 100%; height: 425px;
+    position: relative; z-index: 3; width: 100%; height: 500px;
   }
   .hub-core {
-    position: absolute; left: 50%; top: 48%; transform: translate(-50%, -50%);
+    position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
     display: flex; flex-direction: column; align-items: center; z-index: 6;
   }
   .core-disc {
@@ -282,7 +288,7 @@ DASHBOARD_HTML = r"""<!DOCTYPE html>
     border: 4px solid #FFFFFF;
     outline: 1px solid var(--rule-strong);
     display: flex; align-items: center; justify-content: center;
-    font-family: var(--mono); font-size: 0.72rem; font-weight: 600; letter-spacing: 0.14em;
+    font-family: var(--sans); font-size: 0.63rem; font-weight: 600; text-align: center;
     box-shadow: 0 8px 28px rgba(27, 26, 23, 0.16);
   }
   .core-pill {
@@ -292,12 +298,13 @@ DASHBOARD_HTML = r"""<!DOCTYPE html>
   }
 
   .seat-card {
-    position: absolute; width: 198px;
+    position: absolute; width: min(162px, 24%); text-align: left; font-family: var(--sans);
     background: var(--raised); border: 1px solid var(--rule); border-radius: 10px;
-    padding: 9px 11px; z-index: 5; cursor: pointer;
+    padding: 8px 10px; z-index: 5; cursor: pointer;
+    transform: translate(-50%, -50%);
     transition: border-color 0.18s, box-shadow 0.18s, transform 0.18s;
   }
-  .seat-card:hover { border-color: var(--ink-2); transform: translateY(-1px); z-index: 8; }
+  .seat-card:hover { border-color: var(--ink-2); transform: translate(-50%, calc(-50% - 2px)); z-index: 8; }
   .seat-card.selected {
     border-color: var(--ink) !important;
     box-shadow: 0 6px 18px rgba(27, 26, 23, 0.14);
@@ -305,31 +312,38 @@ DASHBOARD_HTML = r"""<!DOCTYPE html>
   }
   .seat-card.RUNNING { border-color: var(--live-green); }
   .seat-card.ERROR { border-color: var(--red); background: #FFF9F8; }
-  .seat-top { display: flex; align-items: center; gap: 6px; font-family: var(--mono); font-size: 0.76rem; font-weight: 600; color: var(--ink); }
+  .seat-top { display: flex; align-items: center; gap: 6px; font-family: var(--mono); font-size: 0.74rem; font-weight: 600; color: var(--ink); }
   .prog-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
-  .seat-prog { font-size: 0.74rem; color: var(--muted); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .seat-prog { font-size: 0.71rem; color: var(--muted); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .seat-state {
-    display: block; margin-top: 4px; font-family: var(--mono); font-size: 0.68rem; color: var(--meta);
+    display: block; margin-top: 3px; font-family: var(--mono); font-size: 0.66rem; color: var(--meta);
     white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
   }
   .seat-card.RUNNING .seat-state { color: var(--live-green); font-weight: 500; }
   .seat-card.ERROR .seat-state { color: var(--red); font-weight: 500; }
 
-  /* Seat positions around central disc (8 seats) */
-  .pos-0 { left: 50%; top: 4px; transform: translateX(-50%); } /* Coordinator */
-  .pos-1 { left: 16px; top: 38px; }   /* Lit Reviewer */
-  .pos-2 { left: 12px; top: 175px; }  /* Paper Analyst */
-  .pos-3 { right: 16px; top: 38px; }  /* Method Theorist */
-  .pos-4 { right: 12px; top: 175px; } /* Critic Gate */
-  .pos-5 { right: 26px; bottom: 16px; } /* Codex Reviewer */
-  .pos-6 { left: 50%; bottom: 6px; transform: translateX(-50%); } /* Experiment Coder */
-  .pos-7 { left: 26px; bottom: 16px; } /* Paper Writer */
+  .extra-seats { grid-column: 1 / -1; display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+  .extra-seats .seat-card { position: static; width: 170px; transform: none; }
+  .extra-seats .seat-card:hover { transform: translateY(-1px); }
 
   @media (max-width: 720px) {
+    .container { padding-left: 14px; padding-right: 14px; }
+    .nav-links { gap: 12px; flex-wrap: wrap; }
+    .ticker-meta { display: none; }
+    .org-top-meta { flex-wrap: wrap; gap: 8px; }
     .org-stage { height: auto; display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; padding-top: 8px; }
     .hub-core { position: static; transform: none; grid-column: 1 / -1; margin: 6px auto 12px; }
     .seat-card { position: static; width: 100%; transform: none !important; }
     svg.spokes-svg { display: none; }
+  }
+  @media (max-width: 420px) {
+    .org-stage { grid-template-columns: 1fr; }
+    .lb-row { grid-template-columns: 22px minmax(0, 1fr) 82px; gap: 6px; }
+    .lb-spark { display: none; }
+    .lb-name { overflow-wrap: anywhere; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation: none !important; scroll-behavior: auto !important; }
   }
 
   /* Inside the Hub panel */
@@ -467,18 +481,18 @@ DASHBOARD_HTML = r"""<!DOCTYPE html>
   }
   .leg-item { display: inline-flex; align-items: center; gap: 6px; }
   .map-inset {
-    position: absolute; right: 56px; bottom: 14px; z-index: 10;
+    position: absolute; right: 90px; bottom: 14px; z-index: 10;
     width: 164px; height: 94px; border-radius: 8px; overflow: hidden;
     background: rgba(7, 8, 11, 0.88); border: 1px solid #262E3E;
     box-shadow: 0 4px 16px rgba(0, 0, 0, 0.45); pointer-events: none;
   }
   .map-inset canvas { width: 100%; height: 100%; display: block; }
   .map-controls {
-    position: absolute; right: 16px; bottom: 14px; z-index: 10; display: flex; flex-direction: column; gap: 5px;
+    position: absolute; right: 16px; bottom: 14px; z-index: 10; display: flex; flex-direction: column; align-items: flex-end; gap: 5px;
   }
   .map-btn {
-    width: 32px; height: 32px; border-radius: 7px; border: 1px solid #2B3344;
-    background: rgba(17, 21, 30, 0.9); color: #F6F4EF; font-family: var(--mono); cursor: pointer;
+    min-width: 34px; height: 32px; padding: 0 8px; border-radius: 7px; border: 1px solid #2B3344;
+    background: rgba(17, 21, 30, 0.9); color: #F6F4EF; font-family: var(--mono); font-size: 0.74rem; white-space: nowrap; cursor: pointer;
   }
   .map-btn:hover { border-color: #64748B; }
 
@@ -512,20 +526,20 @@ DASHBOARD_HTML = r"""<!DOCTYPE html>
   <div class="container nav-inner">
     <a href="#" class="brand-mark">
       <span>CV = Opt ?</span>
-      <span class="chip" id="navStage">intake</span>
+      <span class="chip" id="navStage">Tiếp nhận</span>
     </a>
     <nav class="nav-links">
-      <a href="#fleet">Fleet</a>
-      <a href="#workspace">Desk</a>
-      <a href="#race">The race</a>
-      <a href="#map">Map</a>
-      <a href="#logs">Logs</a>
+      <a href="#fleet">Đội agent</a>
+      <a href="#workspace">Việc cần làm</a>
+      <a href="#race">Tiến trình</a>
+      <a href="#map">Bản đồ</a>
+      <a href="#logs">Nhật ký</a>
     </nav>
     <div class="nav-actions">
-      <button class="btn" onclick="triggerAction('demo_burst')">Demo Burst</button>
-      <button class="btn" onclick="triggerAction('outer_eval')">Outer Eval</button>
-      <button class="btn" onclick="triggerAction('report_html')">Export HTML</button>
-      <button class="btn btn-dark" onclick="triggerAction('reset_fleet')">Reset Fleet</button>
+      <button class="btn" onclick="toggleDemo()" id="demoToggle">Xem mô phỏng</button>
+      <button class="btn" data-live-action onclick="triggerAction('outer_eval')">Đánh giá hướng nghiên cứu</button>
+      <button class="btn" data-live-action onclick="triggerAction('report_html')">Xuất báo cáo HTML</button>
+
     </div>
   </div>
 </header>
@@ -533,25 +547,27 @@ DASHBOARD_HTML = r"""<!DOCTYPE html>
 <div class="ticker">
   <div class="container ticker-inner">
     <div class="ticker-msg">
-      <span class="ticker-tag">Just in:</span>
-      <span class="ticker-text" id="tickerText">Workspace initialized — awaiting first experiment or Claude Code hook event.</span>
+      <span class="ticker-tag">Mới nhất:</span>
+      <span class="ticker-text" id="tickerText">Đã mở workspace — đang chờ thí nghiệm hoặc sự kiện từ Claude Code.</span>
     </div>
     <div class="ticker-meta">
-      <span id="tickerAge">idle</span>
-      <a href="#map">See the map &rarr;</a>
+      <span id="tickerAge">chưa có sự kiện</span>
+      <a href="#map">Xem bản đồ &rarr;</a>
     </div>
   </div>
 </div>
 
 <div class="container">
+  <div id="demoBanner" class="demo-banner" hidden>MÔ PHỎNG — dữ liệu minh họa, không ghi vào dự án. Chọn “Về dữ liệu thật” để thoát.</div>
+  <div id="actionStatus" class="action-status" role="status" aria-live="polite" hidden></div>
   <div class="activity-strip">
     <div class="pill-bar">
       <span class="live-dot" id="liveDot"></span>
-      <span><strong id="activeCountPill">0</strong> working on it now</span>
+      <span><strong id="activeCountPill">0</strong> vai trò báo đang chạy</span>
       <span class="divider-v"></span>
-      <span id="liveStatusLabel">CONNECTING</span>
+      <span id="liveStatusLabel">ĐANG KẾT NỐI</span>
       <span class="divider-v"></span>
-      <button class="copy-cmd" onclick="copyCmd()" title="Copy Claude launch command">Claude + Codex: <code>claude</code> &#x2398;</button>
+      <button class="copy-cmd" onclick="copyCmd()" title="Sao chép lệnh khởi chạy Claude Code">Chạy Claude Code: <code>claude</code> &#x2398;</button>
     </div>
     <div class="status-chips" id="topChips"></div>
   </div>
@@ -559,38 +575,38 @@ DASHBOARD_HTML = r"""<!DOCTYPE html>
   <div class="hero">
     <div>
       <h1 class="display" id="heroTitle">CV &amp; Opt Lab</h1>
-      <div class="display-sub" id="heroSub">Researching live.</div>
+      <div class="display-sub" id="heroSub">Theo dõi nghiên cứu trực tiếp.</div>
       <p class="hero-lead" id="heroLead">
-        Autonomous Computer Vision &amp; Optimization research fleet connecting Claude Code hooks, Codex CLI cross-debate, SHA-256 eval guard, and GPU experiment runners.
+        Theo dõi đội agent nghiên cứu thị giác máy tính và tối ưu hóa: hoạt động, phản biện, điều kiện chuyển pha và kết quả thí nghiệm.
       </p>
       <div class="hero-stats">
-        <span><strong id="statSessions">0</strong> runs so far</span>
+        <span><strong id="statSessions">0</strong> lần chạy đã ghi nhận</span>
         <span>&middot;</span>
-        <span style="display:inline-flex;align-items:center;gap:6px;"><span class="live-dot" style="width:7px;height:7px;"></span><strong id="statActive">0</strong> lead agents working now</span>
+        <span style="display:inline-flex;align-items:center;gap:6px;"><span class="live-dot" style="width:7px;height:7px;"></span><strong id="statActive">0</strong> vai trò báo đang chạy</span>
         <span>&middot;</span>
-        <span>best <strong id="statBest">n/a</strong></span>
+        <span>Tốt nhất <strong id="statBest">chưa có</strong></span>
       </div>
       <div class="hero-cta">
-        <a href="#fleet" class="btn btn-dark" style="text-decoration:none;">Watch fleet live</a>
-        <a href="#logs" class="btn" style="text-decoration:none;">Inspect findings &amp; logs</a>
+        <a href="#fleet" class="btn btn-dark" style="text-decoration:none;">Theo dõi đội agent</a>
+        <a href="#logs" class="btn" style="text-decoration:none;">Xem ghi chú và nhật ký</a>
       </div>
     </div>
 
     <div>
       <div class="whispers-head">
-        <span><span class="live-dot" style="width:6px;height:6px;margin-right:5px;"></span>AGENTS TALKING &middot; LIVE</span>
-        <a href="#fleet">Open the live fleet viewer &rarr;</a>
+        <span><span class="live-dot" style="width:6px;height:6px;margin-right:5px;"></span>SỰ KIỆN AGENT &middot; TRỰC TIẾP</span>
+        <a href="#fleet">Xem đội agent &rarr;</a>
       </div>
       <div class="whispers-list" id="whispersList"></div>
 
       <div class="mini-map-wrap">
         <div class="whispers-head" style="margin-bottom:6px;">
-          <span>Latest on the map</span>
-          <a href="#map">Open the map &rarr;</a>
+          <span>Cập nhật trên bản đồ</span>
+          <a href="#map">Mở bản đồ &rarr;</a>
         </div>
         <div class="mini-map-box">
           <canvas id="miniMap" class="mini-canvas"></canvas>
-          <div class="mini-map-label" id="miniMapLabel">Map ready</div>
+          <div class="mini-map-label" id="miniMapLabel">Chưa có kết quả thí nghiệm</div>
         </div>
       </div>
     </div>
@@ -600,13 +616,13 @@ DASHBOARD_HTML = r"""<!DOCTYPE html>
   <section class="band" id="fleet">
     <div class="sec-head">
       <div class="sec-title-wrap">
-        <h2 class="sec-title">Live fleet viewer</h2>
-        <span class="sec-sub"><span class="live-dot" style="width:7px;height:7px;"></span><span id="fleetUpdated">waiting for hooks</span></span>
+        <h2 class="sec-title">Đội agent trực tiếp</h2>
+        <span class="sec-sub"><span class="live-dot" style="width:7px;height:7px;"></span><span id="fleetUpdated">đang chờ sự kiện</span></span>
       </div>
       <div class="sec-sub">
-        <span id="fleetSummaryCounts">8 seats &middot; 0 events</span>
+        <span id="fleetSummaryCounts">Đang tải đội agent</span>
         <span>&middot;</span>
-        <span class="sec-link" style="cursor:pointer;" onclick="triggerAction('demo_burst')">Trigger demo pulse &rarr;</span>
+        <span class="sec-sub">Nhấn vào agent để lọc sự kiện</span>
       </div>
     </div>
 
@@ -620,25 +636,26 @@ DASHBOARD_HTML = r"""<!DOCTYPE html>
         <div class="org-swarm" id="orgSwarm"></div>
 
         <div class="org-top-meta">
-          <span class="hard-link-pill"><span class="hard-dot"></span><span id="hardLinkText">ACTIVE STAGE &middot; intake</span></span>
+          <span class="hard-link-pill"><span class="hard-dot"></span><span id="hardLinkText">PHA HIỆN TẠI &middot; Tiếp nhận</span></span>
           <span id="worktreeBadge">git: main</span>
         </div>
 
         <div class="org-stage" id="orgStage">
           <div class="hub-core" id="hubCore">
-            <div class="core-disc" id="coreDisc">GATE</div>
-            <div class="core-pill" id="corePill">awaiting baseline</div>
+            <div class="core-disc" id="coreDisc">CHỜ</div>
+            <div class="core-pill" id="corePill">chờ kết quả đối chứng</div>
           </div>
           <div id="seatLayer"></div>
         </div>
+        <div id="extraSeats" class="extra-seats"></div>
       </div>
 
       <div class="hub-panel">
         <div class="hub-panel-head">
-          <h3>Inside the hub</h3>
+          <h3>Dòng sự kiện</h3>
           <div style="display:flex;align-items:center;gap:8px;">
             <button class="chip" id="hubFilterClear" style="display:none;cursor:pointer;" onclick="clearSeatFocus()"></button>
-            <span class="chip checked"><span class="live-dot" style="width:6px;height:6px;"></span> LIVE</span>
+            <span class="chip checked"><span class="live-dot" style="width:6px;height:6px;"></span> TRỰC TIẾP</span>
           </div>
         </div>
         <div class="hub-feed" id="hubFeed"></div>
@@ -651,22 +668,22 @@ DASHBOARD_HTML = r"""<!DOCTYPE html>
     <div class="workspace-2col">
       <div>
         <div class="sub-head">
-          <h3>Experiment leaderboard</h3>
+          <h3>Kết quả thí nghiệm</h3>
           <div class="seg-tabs">
-            <button class="seg-tab active" onclick="setLbMode('all', this)">All runs</button>
-            <button class="seg-tab" onclick="setLbMode('keep', this)">Kept only</button>
+            <button class="seg-tab active" onclick="setLbMode('all', this)">Tất cả</button>
+            <button class="seg-tab" onclick="setLbMode('keep', this)">Được giữ lại</button>
           </div>
         </div>
-        <div style="font-size:0.84rem;color:var(--muted);margin-bottom:10px;" id="lbSubline">0 experiments logged across all branches.</div>
+        <div style="font-size:0.84rem;color:var(--muted);margin-bottom:10px;" id="lbSubline">Chưa có kết quả thí nghiệm.</div>
         <div id="leaderboardBox"></div>
       </div>
 
       <div>
         <div class="sub-head">
-          <h3>The desk</h3>
-          <span class="chip" id="deskQueueCount">0 open gates</span>
+          <h3>Việc cần làm</h3>
+          <span class="chip" id="deskQueueCount">0 điều kiện còn thiếu</span>
         </div>
-        <div style="font-size:0.84rem;color:var(--muted);margin-bottom:10px;">Pending pipeline gates, debate rounds, and verification tasks.</div>
+        <div style="font-size:0.84rem;color:var(--muted);margin-bottom:10px;">Các điều kiện chuyển pha và nhánh thí nghiệm cần theo dõi.</div>
         <div class="desk-list" id="deskBox"></div>
       </div>
     </div>
@@ -677,15 +694,15 @@ DASHBOARD_HTML = r"""<!DOCTYPE html>
 <section class="dark-race" id="race">
   <div class="container">
     <div class="sec-head" style="margin-bottom:10px;">
-      <h2 class="sec-title">The race</h2>
-      <a href="#map" class="sec-link">Explore the proof map &rarr;</a>
+      <h2 class="sec-title">Tiến trình nghiên cứu</h2>
+      <a href="#map" class="sec-link">Xem bản đồ nghiên cứu &rarr;</a>
     </div>
-    <div style="font-size:0.85rem;color:#9CA3AF;">Six research fronts progressing from literature &amp; gap formulation to verified paper artifacts.</div>
+    <div style="font-size:0.85rem;color:#9CA3AF;">9 pha nghiên cứu. Trạng thái chuyển pha do bộ điều phối kiểm tra; việc đến một pha chưa chứng minh nội dung đã được kiểm chứng.</div>
     <div class="race-tracks" id="raceTracks"></div>
     <div style="margin-top:20px;font-family:var(--mono);font-size:0.74rem;color:#8A857A;display:flex;gap:18px;flex-wrap:wrap;">
-      <span><span style="color:#FFF4D6;">&#9679;</span> checked rung</span>
-      <span><span style="color:#F2B84B;">&#9675;</span> active frontier</span>
-      <span><span style="color:#535C6E;">&#9676;</span> unchecked</span>
+      <span><span style="color:#FFF4D6;">&#9679;</span> đã đi qua</span>
+      <span><span style="color:#F2B84B;">&#9675;</span> pha hiện tại</span>
+      <span><span style="color:#535C6E;">&#9676;</span> chưa đến</span>
     </div>
   </div>
 </section>
@@ -694,64 +711,120 @@ DASHBOARD_HTML = r"""<!DOCTYPE html>
 <section class="dark-map" id="map">
   <div class="container">
     <div class="map-header">
-      <div class="map-headline" id="mapHeadline">0 units verified across research fronts. 0 active seats working open edges.</div>
+      <div class="map-headline" id="mapHeadline">Chưa có kết quả thí nghiệm.</div>
       <div class="map-search">
         <span style="color:#8A857A;">&#x1F50D;</span>
-        <input id="mapSearch" type="text" placeholder="Filter experiment, branch, or verdict..." oninput="drawMap()">
+        <input id="mapSearch" type="text" aria-label="Tìm trên bản đồ" placeholder="Tìm thí nghiệm, nhánh, trạng thái..." oninput="drawMap()">
       </div>
     </div>
     <div class="map-stage">
       <canvas id="proofMap"></canvas>
       <div class="map-tooltip" id="mapTooltip"></div>
       <div class="map-legend">
-        <span class="leg-item"><span style="width:9px;height:9px;border-radius:50%;background:#FFF4D6;display:inline-block;"></span> kept / checked</span>
-        <span class="leg-item"><span style="width:9px;height:9px;border-radius:50%;border:1px dashed #94A3B8;display:inline-block;"></span> active / pending</span>
-        <span class="leg-item"><span style="width:9px;height:9px;border-radius:50%;border:1.5px solid #C2412D;display:inline-block;"></span> discarded / NO-GO</span>
-        <span class="leg-item"><span style="width:9px;height:9px;border-radius:50%;border:2px solid #5B9BFF;background:#5B9BFF;display:inline-block;"></span> multi-seed / landed</span>
+        <span class="leg-item"><span style="width:9px;height:9px;border-radius:50%;background:#FFF4D6;display:inline-block;"></span> lần chạy được giữ lại</span>
+        <span class="leg-item"><span style="width:9px;height:9px;border-radius:50%;background:#94A3B8;display:inline-block;"></span> có tệp, chưa xác minh</span>
+        <span class="leg-item"><span style="width:9px;height:9px;border-radius:50%;border:1px dashed #94A3B8;display:inline-block;"></span> đang chạy / đang chờ</span>
+        <span class="leg-item"><span style="width:9px;height:9px;border-radius:50%;border:1.5px solid #C2412D;display:inline-block;"></span> loại bỏ / không thông qua</span>
+        <span class="leg-item"><span style="width:9px;height:9px;border-radius:50%;border:2px solid #5B9BFF;background:#5B9BFF;display:inline-block;"></span> nhiều seed / đã tích hợp</span>
       </div>
       <div class="map-inset"><canvas id="mapInset"></canvas></div>
       <div class="map-controls">
-        <button class="map-btn" onclick="zoomMap(1.22)">+</button>
-        <button class="map-btn" onclick="zoomMap(0.82)">&minus;</button>
-        <button class="map-btn" onclick="resetMap()">Fit</button>
+        <button class="map-btn" aria-label="Phóng to bản đồ" onclick="zoomMap(1.22)">+</button>
+        <button class="map-btn" aria-label="Thu nhỏ bản đồ" onclick="zoomMap(0.82)">&minus;</button>
+        <button class="map-btn" onclick="resetMap()">Đặt lại</button>
       </div>
     </div>
+    <details style="margin-top:16px;color:#CBD5E1;font-size:0.85rem;">
+      <summary style="cursor:pointer;">Xem các nút dưới dạng danh sách</summary>
+      <div id="mapList" style="max-height:260px;overflow:auto;margin-top:10px;"></div>
+    </details>
   </div>
 </section>
 
 <div class="container">
   <div class="summary-strip" id="summaryStrip">
-    <div><div class="sum-num" id="sumKeep">0</div><div class="sum-lbl">experiments kept / verified</div></div>
-    <div><div class="sum-num" id="sumDiscard">0</div><div class="sum-lbl">hypotheses refuted / discarded</div></div>
-    <div><div class="sum-num" id="sumDebate">0</div><div class="sum-lbl">debate rounds &amp; critic checks</div></div>
+    <div><div class="sum-num" id="sumKeep">0</div><div class="sum-lbl">lần chạy được giữ lại</div></div>
+    <div><div class="sum-num" id="sumDiscard">0</div><div class="sum-lbl">lần chạy bị loại bỏ</div></div>
+    <div><div class="sum-num" id="sumDebate">0</div><div class="sum-lbl">vòng phản biện hiển thị</div></div>
   </div>
 
   <section class="band" id="logs" style="border-bottom:none;padding-bottom:24px;">
     <div class="workspace-2col">
       <div class="pre-card">
         <div style="display:flex;justify-content:space-between;align-items:center;">
-          <h3 style="font-family:var(--serif);font-weight:400;font-size:1.4rem;">Experiment log tail</h3>
-          <select id="logSelect" class="log-sel" onchange="fetchLog()"></select>
+          <h3 style="font-family:var(--serif);font-weight:400;font-size:1.4rem;">Nhật ký thí nghiệm gần nhất</h3>
+          <select id="logSelect" aria-label="Chọn thí nghiệm để xem nhật ký" class="log-sel" onchange="fetchLog()"></select>
         </div>
-        <pre class="pre-body" id="logBox">(no experiment log selected)</pre>
+        <pre class="pre-body" id="logBox">(chưa chọn nhật ký thí nghiệm)</pre>
       </div>
       <div class="pre-card">
-        <h3 style="font-family:var(--serif);font-weight:400;font-size:1.4rem;">Long-term memory (findings.md)</h3>
-        <pre class="pre-body" id="findingsBox">(empty)</pre>
+        <h3 style="font-family:var(--serif);font-weight:400;font-size:1.4rem;">Ghi nhớ dự án (findings.md)</h3>
+        <pre class="pre-body" id="findingsBox">(chưa có nội dung)</pre>
       </div>
     </div>
   </section>
 
   <footer class="site-foot">
-    <div><span style="font-family:var(--serif);font-style:italic;font-size:1.05rem;color:var(--ink);">CV = Opt ?</span> &middot; Live Agent Fleet Viewer (Claude Code + Codex CLI + PyTorch Runner)</div>
-    <div id="footMeta" style="font-family:var(--mono);">SSE /api/stream</div>
+    <div><span style="font-family:var(--serif);font-style:italic;font-size:1.05rem;color:var(--ink);">CV = Opt ?</span> &middot; Theo dõi đội agent (Antigravity + Claude Code + Codex CLI + PyTorch)</div>
+    <div id="footMeta" style="font-family:var(--mono);">Đang chờ dữ liệu</div>
   </footer>
 </div>
 
 <script>
 const STAGES = ["intake","lit_review","gap_analysis","method","critic_gate","baseline","experimenting","paper_writing","done"];
+const STAGE_NAMES = ["Tiếp nhận", "Tổng quan tài liệu", "Phân tích khoảng trống", "Xây dựng phương pháp", "Phản biện phương pháp", "Tái lập đối chứng", "Thực nghiệm", "Viết bài và kiểm tra", "Hoàn tất"];
+const AGENT_NAMES = {
+  "coordinator": "Điều phối", "antigravity": "Antigravity", "lit-reviewer": "Tổng quan tài liệu", "paper-analyst": "Phân tích bài báo",
+  "method-theorist": "Xây dựng phương pháp", "critic-gate": "Phản biện phương pháp",
+  "experiment-coder": "Lập trình thực nghiệm", "paper-writer": "Viết bài báo", "codex-reviewer": "Phản biện Codex"
+};
+const STATUS_NAMES = {
+  RUNNING: "Đang chạy", IDLE: "Đang rảnh", DONE: "Hoàn tất", ERROR: "Có lỗi", LOG: "Sự kiện",
+  KEEP: "Giữ lại", DISCARD: "Loại bỏ", LANDED: "Đã tích hợp", ACTIVE: "Đang thử", PENDING: "Đang chờ",
+  GO: "Thông qua", "NO-GO": "Không thông qua", pending: "Đang chờ", passed: "Đạt", failed: "Không đạt",
+  idle: "Đang rảnh", running: "Đang chạy", PRESENT: "Có tệp, chưa xác minh", MISSING: "Chưa có tệp"
+};
+const EVENT_NAMES = {
+  SessionStart: "Bắt đầu phiên", SessionEnd: "Kết thúc phiên", PreInvocation: "Bắt đầu lượt xử lý", SubagentStart: "Khởi chạy agent",
+  StageDispatch: "Giao việc theo pha", StageFinish: "Kết thúc công việc", AntigravityHandoff: "Bàn giao sang Antigravity",
+  SubagentStop: "Kết thúc agent", SubagentDispatch: "Giao việc", PreToolUse: "Đang dùng công cụ",
+  PostToolUse: "Đã dùng công cụ", Stop: "Kết thúc lượt", ExperimentStart: "Bắt đầu thí nghiệm",
+  ExperimentEnd: "Kết thúc thí nghiệm", StageRoute: "Chuyển hướng pha", StageAdvance: "Chuyển pha",
+  OuterPivot: "Đổi hướng nghiên cứu", EvalLock: "Khóa đánh giá", WorktreeSpawn: "Tạo nhánh thử nghiệm",
+  WorktreeLand: "Tích hợp nhánh", PaperAudit: "Kiểm tra bài báo", DebatePrompt: "Chuẩn bị phản biện",
+  DebateCriticStart: "Bắt đầu phản biện", DebateCriticEnd: "Kết thúc phản biện", DebateCriticError: "Lỗi phản biện",
+  DebateRebuttalStart: "Bắt đầu phản hồi", DebateRebuttalEnd: "Đã phản hồi", DebateRebuttalError: "Lỗi phản hồi",
+  PreInvocation: "Đang suy luận", PostInvocation: "Xong lượt suy luận",
+  StageDispatch: "Phân công pha", StageFinish: "Hoàn tất pha",
+  AntigravityHandoff: "Chuyển sang Antigravity", Demo: "Mô phỏng"
+};
+function stageName(id) { return STAGE_NAMES[STAGES.indexOf(id || "intake")] || id; }
+function agentName(id) { return AGENT_NAMES[id] || id; }
+function statusName(id) { return STATUS_NAMES[id] || id || "Chưa có"; }
+function eventName(id) { return EVENT_NAMES[id] || id; }
+function requirementName(text) {
+  const messages = {
+    "research_state.json: set topic or seed_paper": "Chưa có chủ đề hoặc bài báo gốc (topic / seed_paper trong research_state.json).",
+    "research_state.json: set target_metric": "Chưa chọn chỉ số đánh giá (target_metric trong research_state.json).",
+    "literature/references.bib has 0 verified entries (run bin/lit_fetch.py)": "Chưa có trích dẫn đã xác minh trong literature/references.bib; dùng bin/lit_fetch.py.",
+    "literature/survey.md lacks SOTA comparison entries": "Chưa có so sánh các phương pháp hiện có trong literature/survey.md.",
+    "literature/gap_analysis.md lacks detailed analysis / candidate gaps": "Cần phân tích khoảng trống nghiên cứu trong literature/gap_analysis.md.",
+    "method/proposal.md lacks hypothesis & mathematical formulation": "Cần bổ sung giả thuyết và công thức phương pháp trong method/proposal.md.",
+    "method/math_proofs.md is missing or empty": "Chưa có chứng minh trong method/math_proofs.md.",
+    "method/critic_review.md is missing": "Chưa có bản phản biện method/critic_review.md.",
+    "baseline_reproduced is false (run exp_runner.py --baseline)": "Chưa tái lập đối chứng; chạy exp_runner.py --baseline.",
+    "baseline_reproduced is false": "Chưa tái lập đối chứng.",
+    "experiments/trajectory.jsonl has no passing baseline run": "Chưa có lần chạy đối chứng hợp lệ trong experiments/trajectory.jsonl.",
+    "Need at least 1 passing non-baseline experiment in experiments/trajectory.jsonl": "Cần ít nhất một thí nghiệm hợp lệ ngoài đối chứng trong experiments/trajectory.jsonl.",
+    "multi_seed_verified is false (re-run best experiment with --seeds)": "Chưa kiểm chứng nhiều seed; chạy lại thí nghiệm tốt nhất với --seeds."
+  };
+  if (messages[text]) return messages[text];
+  if (String(text).startsWith("gate_decision is")) return "Phản biện phương pháp chưa thông qua (gate_decision phải là GO).";
+  return text;
+}
 const SEAT_COLORS = {
   "coordinator": "#3D8A5E",
+  "antigravity": "#1B8A9E",
   "lit-reviewer": "#9A8F3C",
   "paper-analyst": "#E0A43A",
   "method-theorist": "#5F86AA",
@@ -761,14 +834,15 @@ const SEAT_COLORS = {
   "codex-reviewer": "#2B6FD6"
 };
 const SEAT_PROGRAMS = {
-  "coordinator": "Orchestrator hub",
-  "lit-reviewer": "Library & BibTeX",
-  "paper-analyst": "Gap deconstruction",
-  "method-theorist": "Formulation & proofs",
-  "critic-gate": "Adversarial D1-D6",
-  "experiment-coder": "PyTorch & GPU runs",
-  "paper-writer": "LaTeX & figures",
-  "codex-reviewer": "Cross-model audit"
+  "coordinator": "Điều phối nghiên cứu",
+  "antigravity": "Web sâu, PDF & hình ảnh",
+  "lit-reviewer": "Tài liệu và BibTeX",
+  "paper-analyst": "Phân tích khoảng trống",
+  "method-theorist": "Phương pháp và chứng minh",
+  "critic-gate": "Phản biện theo D1–D6",
+  "experiment-coder": "Thực nghiệm PyTorch / GPU",
+  "paper-writer": "Bản thảo LaTeX và hình",
+  "codex-reviewer": "Phản biện bằng Codex"
 };
 
 let lastSnap = null;
@@ -778,6 +852,49 @@ let mapCam = { x: 0, y: 0, scale: 1 };
 let mapNodes = [];
 let mapClusters = [];
 let dragState = null;
+let liveSnap = null;
+let demoMode = false;
+let actionPending = false;
+let logRequestId = 0;
+
+function showNotice(text, error = false) {
+  const box = document.getElementById("actionStatus");
+  box.hidden = false;
+  box.classList.toggle("error", error);
+  box.textContent = text;
+}
+
+async function toggleDemo() {
+  if (demoMode) {
+    demoMode = false;
+    document.getElementById("demoToggle").textContent = "Xem mô phỏng";
+    document.getElementById("demoBanner").hidden = true;
+    document.querySelectorAll("[data-live-action]").forEach(b => b.disabled = false);
+    if (liveSnap) renderAll(liveSnap);
+    else await refreshSnapshot();
+    return;
+  }
+  try {
+    const res = await fetch("/api/demo");
+    if (!res.ok) throw new Error("Không tải được mô phỏng.");
+    const snap = await res.json();
+    demoMode = true;
+    focusedSeat = null;
+    document.getElementById("demoToggle").textContent = "Về dữ liệu thật";
+    document.getElementById("demoBanner").hidden = false;
+    document.querySelectorAll("[data-live-action]").forEach(b => b.disabled = true);
+    renderAll(snap);
+  } catch (e) { showNotice(e.message, true); }
+}
+
+async function refreshSnapshot() {
+  try {
+    const res = await fetch("/api/snapshot");
+    if (!res.ok) throw new Error("Không tải được dữ liệu dự án.");
+    liveSnap = await res.json();
+    if (!demoMode) renderAll(liveSnap);
+  } catch (e) { showNotice(e.message, true); }
+}
 
 function toggleSeatFocus(id) {
   focusedSeat = (focusedSeat === id) ? null : id;
@@ -790,16 +907,16 @@ function clearSeatFocus() {
 }
 
 function esc(s) {
-  return String(s ?? "").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
+  return String(s ?? "").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#39;");
 }
 
 function relAge(iso) {
-  if (!iso) return "idle";
+  if (!iso) return "chưa có sự kiện";
   const sec = Math.max(0, Math.round((Date.now() - Date.parse(iso)) / 1000));
   if (isNaN(sec)) return iso;
-  if (sec < 60) return `${sec} s ago`;
-  if (sec < 3600) return `${Math.floor(sec/60)} min ago`;
-  return `${Math.floor(sec/3600)} h ago`;
+  if (sec < 60) return `${sec} giây trước`;
+  if (sec < 3600) return `${Math.floor(sec/60)} phút trước`;
+  return `${Math.floor(sec/3600)} giờ trước`;
 }
 
 function setLbMode(m, el) {
@@ -809,20 +926,33 @@ function setLbMode(m, el) {
   if (lastSnap) renderLeaderboard(lastSnap.trajectory || [], lastSnap.state || {});
 }
 
-function copyCmd() {
-  navigator.clipboard?.writeText("claude").catch(() => {});
+async function copyCmd() {
+  try {
+    await navigator.clipboard.writeText("claude");
+    showNotice("Đã sao chép lệnh: claude");
+  } catch (e) { showNotice("Không sao chép được. Chạy lệnh claude trong terminal của workspace.", true); }
 }
 
 async function triggerAction(name) {
+  if (demoMode || actionPending) return;
+  actionPending = true;
+  document.querySelectorAll("[data-live-action]").forEach(b => b.disabled = true);
   try {
-    await fetch("/api/action", {
+    const res = await fetch("/api/action", {
       method: "POST",
       headers: {"Content-Type": "application/json"},
       body: JSON.stringify({action: name})
     });
-    const snap = await (await fetch("/api/snapshot")).json();
-    renderAll(snap);
-  } catch (e) { console.error(e); }
+    const result = await res.json();
+    if (!res.ok || !result.ok) throw new Error(result.message || "Thao tác không thành công.");
+    const decisions = { DEEPEN: "Đào sâu hướng hiện tại", BROADEN: "Mở rộng hướng thử nghiệm", PIVOT: "Đổi hướng nghiên cứu", CONCLUDE: "Kết thúc vòng thử nghiệm" };
+    showNotice(name === "outer_eval" ? `Đề xuất: ${decisions[result.data?.decision] || result.data?.decision}. Đây là khuyến nghị, chưa chuyển pha.` : result.message);
+    await refreshSnapshot();
+  } catch (e) { showNotice(e.message, true); }
+  finally {
+    actionPending = false;
+    document.querySelectorAll("[data-live-action]").forEach(b => b.disabled = demoMode);
+  }
 }
 
 function renderTopAndHero(snap) {
@@ -832,37 +962,42 @@ function renderTopAndHero(snap) {
   const seats = Object.values((snap.fleet && snap.fleet.seats) || {});
   const running = seats.filter(s => s.status === "RUNNING");
 
-  document.getElementById("navStage").textContent = st.stage || "intake";
+  document.getElementById("navStage").textContent = stageName(st.stage);
   document.getElementById("activeCountPill").textContent = String(running.length);
   document.getElementById("statActive").textContent = String(running.length);
-  document.getElementById("statSessions").textContent = String(traj.length);
+  document.getElementById("statSessions").textContent = String(snap.trajectory_total ?? traj.length);
   document.getElementById("statBest").textContent = st.best_value !== null && st.best_value !== undefined
-    ? `${st.best_value} (${st.best_experiment || "-"})` : "n/a";
+    ? `${st.best_value} (${st.best_experiment || "-"})` : "chưa có";
 
-  document.getElementById("heroTitle").textContent = st.topic ? st.topic : "CV & Opt Research?";
-  document.getElementById("heroSub").textContent = st.stage === "done" ? "Draft verified." : `Stage: ${st.stage || "intake"}.`;
-  document.getElementById("hardLinkText").textContent = `ACTIVE STAGE · ${st.stage || "intake"}`;
+  document.getElementById("heroTitle").textContent = st.topic ? st.topic : "Nghiên cứu CV và tối ưu hóa";
+  document.getElementById("heroSub").textContent = st.stage === "done" ? "Đã hoàn tất quy trình." : `Pha: ${stageName(st.stage)}.`;
+  document.getElementById("hardLinkText").textContent = `PHA HIỆN TẠI · ${stageName(st.stage)}`;
   document.getElementById("worktreeBadge").textContent = `git: ${git.branch || "main"}@${git.head || "-"}`;
 
   // Core disc & ticker
   const bestTxt = st.best_value !== null && st.best_value !== undefined
-    ? `accepted ${st.best_experiment} · ${st.target_metric || "metric"}=${st.best_value}`
-    : (st.baseline_reproduced ? `baseline ${st.baseline_value}` : `stage: ${st.stage || "intake"}`);
+    ? `tốt nhất: ${st.best_experiment} · ${st.target_metric || "chỉ số"}=${st.best_value}`
+    : (st.baseline_reproduced ? `đối chứng: ${st.baseline_value}` : `pha: ${stageName(st.stage)}`);
   document.getElementById("corePill").textContent = bestTxt;
-  document.getElementById("coreDisc").textContent = st.eval_locked ? "LOCKED" : "GATE";
+  const integrity = snap.eval_integrity || {};
+  document.getElementById("coreDisc").textContent = st.eval_locked ? (integrity.ok === true ? "ĐÃ KHÓA" : "CẦN XEM") : "CHƯA KHÓA";
 
   const latestEv = (snap.events || [])[0];
   if (latestEv) {
     document.getElementById("tickerText").textContent =
-      `[${latestEv.agent}] ${latestEv.event_type}${latestEv.task ? " — " + latestEv.task : ""}${latestEv.detail ? " (" + latestEv.detail + ")" : ""}`;
+      `[${agentName(latestEv.agent)}] ${eventName(latestEv.event_type)}${latestEv.task ? " — " + latestEv.task : ""}${latestEv.detail ? " (" + latestEv.detail + ")" : ""}`;
     document.getElementById("tickerAge").textContent = relAge(latestEv.ts);
+  }
+  else {
+    document.getElementById("tickerText").textContent = "Chưa có sự kiện từ agent hoặc thí nghiệm.";
+    document.getElementById("tickerAge").textContent = "đang chờ";
   }
 
   document.getElementById("topChips").innerHTML = [
-    `<span class="chip ${st.eval_locked ? 'checked' : 'conjecture'}">${st.eval_locked ? 'Eval SHA-256 Locked' : 'Eval Unlocked'}</span>`,
-    `<span class="chip ${st.gate_decision === 'GO' ? 'checked' : (st.gate_decision === 'NO-GO' ? 'refuted' : 'conjecture')}">Gate: ${esc(st.gate_decision)}</span>`,
-    `<span class="chip ${st.multi_seed_verified ? 'blue' : ''}">${st.multi_seed_verified ? 'Multi-Seed Verified' : 'Single-Seed'}</span>`,
-    `<span class="chip ${st.audit_status === 'passed' ? 'checked' : ''}">Audit: ${esc(st.audit_status)}</span>`
+    `<span class="chip ${st.eval_locked ? (integrity.ok === true ? 'checked' : 'refuted') : 'conjecture'}">${st.eval_locked ? (integrity.ok === true ? 'Khóa SHA-256 còn nguyên vẹn' : 'Cần kiểm tra khóa đánh giá') : 'Chưa khóa đánh giá'}</span>`,
+    `<span class="chip ${st.gate_decision === 'GO' ? 'checked' : (st.gate_decision === 'NO-GO' ? 'refuted' : 'conjecture')}">Phản biện: ${esc(statusName(st.gate_decision))}</span>`,
+    `<span class="chip ${st.multi_seed_verified ? 'blue' : ''}">${st.multi_seed_verified ? 'Đã kiểm chứng nhiều seed' : 'Chưa kiểm chứng nhiều seed'}</span>`,
+    `<span class="chip ${st.audit_status === 'passed' ? 'checked' : ''}">Kiểm tra: ${esc(statusName(st.audit_status))}</span>`
   ].join("");
 }
 
@@ -875,43 +1010,44 @@ function renderWhispersAndHub(snap) {
   if (clearBtn) {
     if (focusedSeat) {
       clearBtn.style.display = "inline-flex";
-      clearBtn.textContent = `× ${focusedSeat}`;
+      clearBtn.textContent = `× ${agentName(focusedSeat)}`;
     } else {
       clearBtn.style.display = "none";
     }
   }
 
   const msgs = events.slice(0, 24);
-  if (!msgs.length) {
-    wEl.innerHTML = `<div class="whisper-card"><div class="whisper-body" style="color:var(--meta);">No live hook events yet. Run <code>claude</code> in this workspace or click Demo Burst.</div></div>`;
-    hEl.innerHTML = `<div class="hub-msg"><div class="hub-quote" style="color:var(--meta);">Hub quiet — awaiting Claude Code hooks, Codex debate turns, or experiment runs.</div></div>`;
+  if (!msgs.length && !(deb.rounds || []).length) {
+    wEl.innerHTML = `<div class="whisper-card"><div class="whisper-body" style="color:var(--meta);">Chưa có sự kiện. Chạy <code>claude</code> trong workspace hoặc chọn Xem mô phỏng.</div></div>`;
+    hEl.innerHTML = `<div class="hub-msg"><div class="hub-quote" style="color:var(--meta);">Đang chờ sự kiện từ Claude Code, phản biện Codex hoặc thí nghiệm. Đây là nhật ký hoạt động, không phải toàn bộ hội thoại của agent.</div></div>`;
     return;
   }
 
   wEl.innerHTML = msgs.slice(0, 8).map(e => `
     <div class="whisper-card">
       <div class="whisper-meta">
-        <span class="whisper-route">${esc(e.agent)} &rarr; ${esc(e.tool || "hub")}</span>
+        <span class="whisper-route">${esc(agentName(e.agent))} &rarr; ${esc(e.tool || "điều phối")}</span>
         <span>${esc(relAge(e.ts))}</span>
       </div>
-      <div class="whisper-body">${esc(e.task || e.detail || e.event_type)}</div>
+      <div class="whisper-body">${esc(e.task || e.detail || eventName(e.event_type))}</div>
     </div>`).join("");
 
   const hubEvents = focusedSeat ? events.filter(e => e.agent === focusedSeat || (focusedSeat === "critic-gate" && String(e.agent).includes("critic")) || (focusedSeat === "codex-reviewer" && String(e.agent).includes("codex"))) : msgs;
 
   const debCards = (!focusedSeat || focusedSeat === "critic-gate" || focusedSeat === "codex-reviewer")
     ? (deb.rounds || []).slice().reverse().map(r => {
-      const isGo = /VERDICT:\s*GO\b/i.test(r.critic_preview) && !/NO-GO/i.test(r.critic_preview);
+      const verdict = r.verdict || "pending";
+      const isGo = verdict === "GO";
       return `
         <div class="hub-msg">
           <div class="hub-msg-head">
-            <span>codex/critic-gate &rarr; ${esc(r.target)} (Round ${esc(r.round)})</span>
+            <span>Phản biện &rarr; ${esc(({method: 'phương pháp', paper: 'bài báo', gap: 'khoảng trống'})[r.target] || r.target)} (Vòng ${esc(r.round)})</span>
             <span class="hub-msg-time">${esc(r.critic_file)}</span>
           </div>
           <div class="hub-quote">&ldquo;${esc(r.critic_preview.slice(0, 220))}&rdquo;</div>
           <div class="hub-tags">
-            <span class="chip ${isGo ? 'checked' : 'refuted'}">${isGo ? 'Checked · GO' : 'Refuted · NO-GO'}</span>
-            ${r.rebuttal_preview ? `<span class="chip blue">Rebuttal filed</span>` : ""}
+            <span class="chip ${isGo ? 'checked' : verdict === 'NO-GO' ? 'refuted' : 'conjecture'}">${esc(statusName(verdict))}</span>
+            ${r.rebuttal_preview ? `<span class="chip blue">Đã có phản hồi</span>` : ""}
           </div>
         </div>`;
     }).join("")
@@ -922,44 +1058,61 @@ function renderWhispersAndHub(snap) {
     return `
       <div class="hub-msg">
         <div class="hub-msg-head">
-          <span>${esc(e.agent)} &rarr; ${esc(e.event_type)}</span>
+          <span>${esc(agentName(e.agent))} &rarr; ${esc(eventName(e.event_type))}</span>
           <span class="hub-msg-time">${esc(relAge(e.ts))}</span>
         </div>
-        <div class="hub-quote">${esc([e.task, e.detail].filter(Boolean).join(" — ") || e.tool || "event")}</div>
+        <div class="hub-quote">${esc([e.task, e.detail].filter(Boolean).join(" — ") || e.tool || "sự kiện")}</div>
         <div class="hub-tags">
-          <span class="chip ${stCls}">${esc(e.status || "LOG")}</span>
+          <span class="chip ${stCls}">${esc(statusName(e.status || "LOG"))}</span>
           ${e.tool ? `<span class="chip">${esc(e.tool)}</span>` : ""}
         </div>
       </div>`;
   }).join("");
 
-  hEl.innerHTML = (debCards + evCards) || `<div class="hub-msg"><div class="hub-quote" style="color:var(--meta);">No recent events for <code>${esc(focusedSeat)}</code>. Click card again to show all.</div></div>`;
+  hEl.innerHTML = (debCards + evCards) || `<div class="hub-msg"><div class="hub-quote" style="color:var(--meta);">Chưa có sự kiện gần đây của <code>${esc(agentName(focusedSeat))}</code>. Nhấn lại agent để xem tất cả.</div></div>`;
 }
 
 function renderOrganism(snap) {
   const fleet = snap.fleet || {};
   const seats = Object.values(fleet.seats || {});
   const totalEvents = seats.reduce((acc, s) => acc + Number(s.event_count || 0), 0);
-  document.getElementById("fleetUpdated").textContent = fleet.updated_at ? `updated ${relAge(fleet.updated_at)}` : "waiting for hooks";
-  document.getElementById("fleetSummaryCounts").textContent = `${seats.length} orchestrator seats · ${totalEvents} events`;
+  document.getElementById("fleetUpdated").textContent = fleet.updated_at ? `cập nhật ${relAge(fleet.updated_at)}` : "đang chờ sự kiện";
+  document.getElementById("fleetSummaryCounts").textContent = `${seats.length} vai trò · ${totalEvents} sự kiện`;
 
   const layer = document.getElementById("seatLayer");
-  layer.innerHTML = seats.slice(0, 8).map((s, idx) => {
+  const keyboardFocus = document.activeElement?.dataset?.seat;
+  const ringSeats = seats.slice(0, 9);
+  const ringCount = Math.max(1, ringSeats.length);
+  const seatCards = seats.map((s, idx) => {
     const color = SEAT_COLORS[s.id] || "#6B665B";
     const statusTxt = s.status === "RUNNING"
-      ? `● ${s.tool || s.task || "working"}`
-      : (s.status === "ERROR" ? `✕ ${s.detail || "error"}` : `idle${s.event_count ? ` · ${s.event_count} ev` : ""}`);
+      ? `● ${s.tool || s.task || "Đang chạy"}`
+      : `${statusName(s.status || 'IDLE')}${s.event_count ? ` · ${s.event_count} sự kiện` : ""}`;
     const selCls = focusedSeat === s.id ? "selected" : "";
+    const statusClass = ["RUNNING", "IDLE", "DONE", "ERROR"].includes(s.status) ? s.status : "IDLE";
+    let posStyle = "";
+    if (idx < ringSeats.length) {
+      const angle = -Math.PI / 2 + (idx * Math.PI * 2) / ringCount;
+      const leftPct = (50 + Math.cos(angle) * 37.5).toFixed(2);
+      const topPct = (50 + Math.sin(angle) * 40.5).toFixed(2);
+      posStyle = `style="left:${leftPct}%;top:${topPct}%;"`;
+    }
     return `
-      <div class="seat-card pos-${idx} ${esc(s.status || 'IDLE')} ${selCls}" data-seat="${esc(s.id)}" onclick="toggleSeatFocus('${esc(s.id)}')">
+      <button type="button" class="seat-card ${statusClass} ${selCls}" ${posStyle} data-seat="${esc(s.id)}" aria-pressed="${focusedSeat === s.id}" title="${esc(s.id)}">
         <div class="seat-top">
           <span class="prog-dot" style="background:${color};"></span>
-          <span>${esc(s.id)}</span>
+          <span>${esc(agentName(s.id))}</span>
         </div>
         <div class="seat-prog">${esc(SEAT_PROGRAMS[s.id] || s.role || "")}</div>
-        <div class="seat-state" title="${esc(s.detail || s.task || '')}">${esc(statusTxt)}</div>
-      </div>`;
-  }).join("");
+        <div class="seat-state" title="${esc([s.task, s.detail].filter(Boolean).join(' — '))}">${esc(statusTxt)}</div>
+        <div class="seat-state">${esc(s.last_seen ? `Sự kiện: ${relAge(s.last_seen)}` : 'Chưa nhận sự kiện')}</div>
+      </button>`;
+  });
+  layer.innerHTML = seatCards.slice(0, 9).join("");
+  document.getElementById("extraSeats").innerHTML = seatCards.slice(9).join("");
+  if (keyboardFocus) {
+    [...document.querySelectorAll("button[data-seat]")].find(card => card.dataset.seat === keyboardFocus)?.focus({ preventScroll: true });
+  }
 
   // Perimeter swarm dots representing trajectory runs & worktree leaves
   const traj = snap.trajectory || [];
@@ -1007,34 +1160,30 @@ function drawSpokes(seats) {
 }
 
 function renderLeaderboard(traj, st) {
-  let runs = traj.filter(r => typeof r.metric_value === "number");
+  let runs = traj.filter(r => typeof r.metric_value === "number" && Number.isFinite(r.metric_value) && r.returncode === 0 && (!r.metric_key || !st.target_metric || r.metric_key === st.target_metric));
   if (lbMode === "keep") runs = runs.filter(r => r.decision === "KEEP");
   const dir = st.direction || "maximize";
   runs.sort((a, b) => dir === "maximize" ? b.metric_value - a.metric_value : a.metric_value - b.metric_value);
 
-  document.getElementById("lbSubline").textContent = `${traj.length} total run(s) recorded · sorting by ${st.target_metric || "metric"} (${dir}).`;
+  document.getElementById("lbSubline").textContent = `${traj.length} lần chạy trong cửa sổ dữ liệu · ${st.target_metric || "chỉ số chưa xác định"} (${dir === "maximize" ? "càng cao càng tốt" : "càng thấp càng tốt"}).`;
   const box = document.getElementById("leaderboardBox");
   if (!runs.length) {
-    box.innerHTML = `<div class="desk-card" style="color:var(--muted);">No numeric runs recorded yet. Run <code>bin/exp_runner.py</code> to populate leaderboard.</div>`;
+    box.innerHTML = `<div class="desk-card" style="color:var(--muted);">Chưa có kết quả hợp lệ cho bộ lọc này. Kết quả được ghi qua <code>bin/exp_runner.py</code>.</div>`;
     return;
   }
 
-  const maxV = Math.max(...runs.map(r => Math.abs(r.metric_value)), 1);
   box.innerHTML = runs.slice(0, 10).map((r, i) => {
     const kept = r.decision === "KEEP";
-    const bars = Array.from({length: 7}, (_, k) => {
-      const h = Math.max(20, Math.min(100, Math.round((Math.abs(r.metric_value) / maxV) * (55 + (k * 7)))));
-      return `<span class="spark-bar" style="height:${h}%;background:${kept ? 'var(--blue)' : 'var(--meta)'}"></span>`;
-    }).join("");
+    const seedText = Array.isArray(r.seeds) && r.seeds.length ? `${r.seeds.length} seed` : "1 lần chạy";
     const stdTxt = typeof r.metric_std === "number" ? ` ± ${r.metric_std.toFixed(2)}` : "";
     return `
       <div class="lb-row">
         <div class="lb-rank">${i + 1}</div>
         <div>
-          <div class="lb-name">${esc(r.experiment)} <span class="chip ${kept ? 'checked' : 'refuted'}" style="padding:1px 6px;font-size:0.65rem;">${esc(r.decision)}</span></div>
+          <div class="lb-name">${esc(r.experiment)} <span class="chip ${kept ? 'checked' : 'refuted'}" style="padding:1px 6px;font-size:0.65rem;">${esc(statusName(r.decision))}</span></div>
           <div class="lb-sub">${esc((r.hypothesis || "").slice(0, 64))} &middot; ${esc(r.wall_sec || 0)}s</div>
         </div>
-        <div class="lb-spark">${bars}</div>
+        <div class="lb-spark" style="font-size:0.72rem;color:var(--muted);">${seedText}</div>
         <div class="lb-val">${r.metric_value}${esc(stdTxt)}</div>
       </div>`;
   }).join("");
@@ -1044,7 +1193,7 @@ function renderDesk(snap) {
   const missing = snap.missing_gates || [];
   const treeNodes = Object.values((snap.tree && snap.tree.nodes) || {});
   const st = snap.state || {};
-  document.getElementById("deskQueueCount").textContent = `${missing.length} pending gate(s) · ${treeNodes.length} branch(es)`;
+  document.getElementById("deskQueueCount").textContent = `${missing.length} điều kiện còn thiếu · ${treeNodes.length} nhánh`;
 
   const cards = [];
   missing.forEach((m, idx) => {
@@ -1052,13 +1201,13 @@ function renderDesk(snap) {
       <div class="desk-card">
         <div class="desk-top">
           <div class="desk-chips">
-            <span class="diff-pill diff-hard">gate</span>
-            <span class="chip conjecture">${esc(st.stage || "intake")}</span>
+            <span class="diff-pill diff-hard">điều kiện</span>
+            <span class="chip conjecture">${esc(stageName(st.stage))}</span>
           </div>
-          <span style="font-family:var(--mono);font-size:0.72rem;color:var(--amber);">blocking</span>
+          <span style="font-family:var(--mono);font-size:0.72rem;color:var(--amber);">đang chặn</span>
         </div>
-        <div class="desk-title">${esc(m)}</div>
-        <div class="desk-foot"><span>Gate #${idx + 1}</span><span>orchestrator.py advance</span></div>
+        <div class="desk-title">${esc(requirementName(m))}</div>
+        <div class="desk-foot"><span>Điều kiện #${idx + 1}</span><span>orchestrator.py advance</span></div>
       </div>`);
   });
 
@@ -1069,53 +1218,45 @@ function renderDesk(snap) {
       <div class="desk-card">
         <div class="desk-top">
           <div class="desk-chips">
-            <span class="diff-pill ${diffCls}">${esc(dec)}</span>
+            <span class="diff-pill ${diffCls}">${esc(statusName(dec))}</span>
             <span class="chip">${esc(n.git_branch || "main")}</span>
           </div>
-          <span style="font-family:var(--mono);font-size:0.72rem;color:var(--meta);">parent: ${esc(n.parent || "root")}</span>
+          <span style="font-family:var(--mono);font-size:0.72rem;color:var(--meta);">nhánh gốc: ${esc(n.parent || "gốc")}</span>
         </div>
-        <div class="desk-title">${esc(n.name)}: ${esc(n.hypothesis || "(no hypothesis)")}</div>
-        <div class="desk-foot"><span>metric=${esc(n.metric_value ?? "n/a")}</span><span>${esc(relAge(n.updated_at))}</span></div>
+        <div class="desk-title">${esc(n.name)}: ${esc(n.hypothesis || "(chưa có giả thuyết)")}</div>
+        <div class="desk-foot"><span>chỉ số=${esc(n.metric_value ?? "chưa có")}</span><span>${esc(relAge(n.updated_at))}</span></div>
       </div>`);
   });
 
   if (!cards.length) {
-    cards.push(`<div class="desk-card"><div class="desk-title" style="color:var(--checked-ink);">All exit gates satisfied for stage <code>${esc(st.stage)}</code>. Ready for <code>orchestrator.py advance</code>.</div></div>`);
+    const message = st.stage === 'done' ? 'Đã kết thúc quy trình nghiên cứu.' : snap.gate_ready === true
+      ? `Đã đủ điều kiện chuyển pha ${esc(stageName(st.stage))}. Kiểm tra điểm duyệt của người dùng trước khi chạy orchestrator.py advance.`
+      : 'Chưa kiểm tra được điều kiện chuyển pha. Xem lỗi dữ liệu bên dưới.';
+    cards.push(`<div class="desk-card"><div class="desk-title">${message}</div></div>`);
   }
+  (snap.snapshot_errors || []).concat(snap.eval_integrity?.errors || []).forEach(error => {
+    cards.unshift(`<div class="desk-card"><span class="chip refuted">Cần kiểm tra</span><div class="desk-title">${esc(error)}</div></div>`);
+  });
   document.getElementById("deskBox").innerHTML = cards.join("");
 }
 
 function renderRace(snap) {
   const st = snap.state || {};
-  const curIdx = Math.max(0, STAGES.indexOf(st.stage || "intake"));
-  const tracks = [
-    { name: "Literature & BibTeX", minIdx: 1, total: 6, note: st.seed_paper ? "verified BibTeX" : "awaiting seed" },
-    { name: "Gap deconstruction", minIdx: 2, total: 8, note: curIdx >= 2 ? "gaps mapped" : "pending" },
-    { name: "Method & math proofs", minIdx: 3, total: 10, note: curIdx >= 3 ? "proposal ready" : "pending" },
-    { name: "Critic gate & debate", minIdx: 4, total: 6, note: `gate ${st.gate_decision || "pending"}` },
-    { name: "Baseline & GPU sweeps", minIdx: 6, total: 12, note: st.baseline_reproduced ? `best=${st.best_value}` : "baseline pending" },
-    { name: "Paper & audit gate", minIdx: 8, total: 8, note: `audit ${st.audit_status || "pending"}` }
-  ];
-
-  document.getElementById("raceTracks").innerHTML = tracks.map(tr => {
-    const done = curIdx > tr.minIdx || st.stage === "done";
-    const active = curIdx === tr.minIdx && st.stage !== "done";
-    const fillRatio = done ? 1 : (active ? 0.65 : (curIdx / Math.max(1, tr.minIdx)) * 0.35);
-    const checkedCount = Math.round(fillRatio * tr.total);
-    const rungs = Array.from({length: tr.total}, (_, i) => {
-      if (i === tr.total - 1) return `<span class="rung target ${done ? 'reached' : (active ? 'active-front' : '')}"></span>`;
-      if (active && i === checkedCount) return `<span class="rung active"></span>`;
-      return `<span class="rung ${i < checkedCount ? 'checked' : ''}"></span>`;
-    }).join("");
+  const current = Math.max(0, STAGES.indexOf(st.stage || "intake"));
+  document.getElementById("raceTracks").innerHTML = STAGES.map((stage, i) => {
+    const reached = i < current;
+    const active = i === current;
+    const note = active
+      ? (stage === "done" ? "Đã kết thúc quy trình" : snap.gate_ready === true ? "Đủ điều kiện chuyển pha" : snap.gate_ready === false ? "Còn điều kiện chưa đạt" : "Chưa kiểm tra được điều kiện")
+      : reached ? "Đã đi qua pha này" : "Chưa đến pha này";
     return `
       <div class="race-row">
-        <div class="race-label">${esc(tr.name)}</div>
+        <div class="race-label">${i + 1}. ${esc(stageName(stage))}</div>
         <div class="race-chain">
           <div class="race-line"></div>
-          <div class="race-line-fill" style="width:${Math.round(fillRatio * 96)}%;"></div>
-          <div class="race-dots">${rungs}</div>
+          <span class="rung ${reached ? "checked" : active ? "active" : ""}"></span>
         </div>
-        <div class="race-meta ${done ? 'done' : ''}">${esc(tr.note)}</div>
+        <div class="race-meta ${reached ? "done" : ""}">${note}</div>
       </div>`;
   }).join("");
 }
@@ -1127,43 +1268,42 @@ function buildMapNodes(snap) {
   const GOLDEN = Math.PI * (3 - Math.sqrt(5));
 
   const clusters = [
-    { id: "lit", title: "LITERATURE", cx: 0.22, cy: 0.36, color: "#E8907A", nodes: [] },
-    { id: "method", title: "METHOD & PROOFS", cx: 0.56, cy: 0.28, color: "#8FB0D6", nodes: [] },
-    { id: "exp", title: "EXPERIMENTS", cx: 0.48, cy: 0.66, color: "#7FC8A0", nodes: [] },
-    { id: "critic", title: "DEBATE & CRITIC", cx: 0.72, cy: 0.60, color: "#B79AE0", nodes: [] },
-    { id: "paper", title: "PAPER & AUDIT", cx: 0.82, cy: 0.20, color: "#F0C978", nodes: [] }
+    { id: "lit", title: "TÀI LIỆU", cx: 0.22, cy: 0.36, color: "#E8907A", nodes: [] },
+    { id: "method", title: "PHƯƠNG PHÁP", cx: 0.56, cy: 0.28, color: "#8FB0D6", nodes: [] },
+    { id: "exp", title: "THÍ NGHIỆM", cx: 0.48, cy: 0.66, color: "#7FC8A0", nodes: [] },
+    { id: "critic", title: "PHẢN BIỆN", cx: 0.72, cy: 0.60, color: "#B79AE0", nodes: [] },
+    { id: "paper", title: "BẢN THẢO", cx: 0.82, cy: 0.20, color: "#F0C978", nodes: [] }
   ];
 
   const st = snap.state || {};
-  const stageIdx = Math.max(0, STAGES.indexOf(st.stage || "intake"));
   const artifacts = [
-    { cl: 0, label: "literature/references.bib", minIdx: 1, detail: st.seed_paper || "BibTeX citations" },
-    { cl: 0, label: "literature/gap_analysis.md", minIdx: 2, detail: "Gap & hypotheses taxonomy" },
-    { cl: 1, label: "method/proposal.md", minIdx: 3, detail: "Problem formulation & method" },
-    { cl: 1, label: "method/math_proofs.md", minIdx: 3, detail: "Convergence & bounds" },
-    { cl: 1, label: "eval_guard SHA-256", minIdx: 5, detail: st.eval_locked ? "Locked" : "Unlocked" },
-    { cl: 2, label: "experiments/baseline", minIdx: 6, detail: st.baseline_reproduced ? `baseline=${st.baseline_value}` : "Baseline pending" },
-    { cl: 3, label: "method/critic_review.md", minIdx: 4, detail: `Gate: ${st.gate_decision || "pending"}` },
-    { cl: 3, label: "codex D1-D6 rebuttal", minIdx: 4, detail: "Cross-model audit loop" },
-    { cl: 4, label: "paper/main.tex", minIdx: 7, detail: "LaTeX manuscript" },
-    { cl: 4, label: "paper_audit.py gate", minIdx: 8, detail: `Audit: ${st.audit_status || "pending"}` }
+    { cl: 0, label: "literature/references.bib", detail: "Trích dẫn BibTeX" },
+    { cl: 0, label: "literature/gap_analysis.md", detail: "Khoảng trống nghiên cứu" },
+    { cl: 1, label: "method/proposal.md", detail: "Đề xuất phương pháp" },
+    { cl: 1, label: "method/math_proofs.md", detail: "Chứng minh toán học" },
+    { cl: 3, label: "method/critic_review.md", detail: "Bản phản biện phương pháp" },
+    { cl: 4, label: "paper/main.tex", detail: "Bản thảo LaTeX" }
   ];
   artifacts.forEach(a => {
-    const done = stageIdx >= a.minIdx || (a.label === "eval_guard SHA-256" && st.eval_locked);
+    const exists = snap.artifacts?.[a.label]?.exists === true;
     clusters[a.cl].nodes.push({
-      label: a.label, kind: "milestone", status: done ? "DONE" : "PENDING", detail: a.detail,
-      color: done ? "#FFF4D6" : "#64748B"
+      label: a.label, kind: "milestone", status: exists ? "PRESENT" : "MISSING",
+      detail: a.detail + " · " + (exists ? "Có tệp, chưa xác minh nội dung" : "Chưa có tệp"),
+      color: exists ? "#94A3B8" : "#64748B"
     });
   });
+  if (st.baseline_reproduced && typeof st.baseline_value === "number") {
+    clusters[2].nodes.push({ label: "Đối chứng", kind: "milestone", status: "DONE", detail: "Giá trị đối chứng đã ghi: " + st.baseline_value, color: "#FFF4D6" });
+  }
 
   // Populate nodes from seats + trajectory + tree
   seats.forEach(s => {
-    const targetCluster = s.id.includes("lit") || s.id.includes("analyst") ? clusters[0]
+    const targetCluster = s.id.includes("lit") || s.id.includes("analyst") || s.id.includes("antigravity") ? clusters[0]
       : (s.id.includes("method") ? clusters[1]
       : (s.id.includes("critic") || s.id.includes("codex") ? clusters[3]
       : (s.id.includes("paper") ? clusters[4] : clusters[2])));
     targetCluster.nodes.push({
-      label: s.id, kind: "seat", status: s.status, detail: s.task || s.role,
+      label: agentName(s.id), kind: "seat", status: s.status, detail: s.task || SEAT_PROGRAMS[s.id] || s.role,
       color: s.status === "RUNNING" ? "#5B9BFF" : targetCluster.color
     });
   });
@@ -1171,9 +1311,9 @@ function buildMapNodes(snap) {
   traj.forEach(r => {
     clusters[2].nodes.push({
       label: r.experiment, kind: "exp", status: r.decision,
-      detail: `${r.metric_key}=${r.metric_value} (${r.decision})`,
+      detail: `${r.metric_key}=${r.metric_value} (${statusName(r.decision)})`,
       color: r.decision === "KEEP" ? "#FFF4D6" : "#C2412D",
-      multiseed: Array.isArray(r.seeds) && r.seeds.length >= 2
+      multiseed: r.returncode === 0 && Array.isArray(r.seeds) && r.seeds.length >= 2
     });
   });
 
@@ -1242,6 +1382,10 @@ function drawMap() {
   ctx.clearRect(0, 0, w, h);
 
   const q = (document.getElementById("mapSearch")?.value || "").trim().toLowerCase();
+  const matches = n => !q || `${n.label} ${n.detail || ''} ${statusName(n.status)} ${n.status || ''}`.toLowerCase().includes(q);
+  document.getElementById("mapList").innerHTML = mapNodes.filter(matches).map(n =>
+    `<div style="padding:7px 0;border-bottom:1px solid #262C3A;"><strong>${esc(n.label)}</strong> · ${esc(statusName(n.status))}<br>${esc(n.detail || '')}</div>`
+  ).join("") || "Không có nút phù hợp với bộ lọc.";
   ctx.save();
   ctx.translate(w/2 + mapCam.x, h/2 + mapCam.y);
   ctx.scale(mapCam.scale, mapCam.scale);
@@ -1279,7 +1423,7 @@ function drawMap() {
     const px = n.nx * w, py = n.ny * h;
     n._sx = (px - w/2) * mapCam.scale + w/2 + mapCam.x;
     n._sy = (py - h/2) * mapCam.scale + h/2 + mapCam.y;
-    const match = !q || n.label.toLowerCase().includes(q) || (n.detail || "").toLowerCase().includes(q);
+    const match = matches(n);
     ctx.globalAlpha = match ? 0.95 : 0.16;
 
     if (n.multiseed || n.status === "RUNNING") {
@@ -1287,7 +1431,7 @@ function drawMap() {
       ctx.lineWidth = 1.6;
       ctx.beginPath(); ctx.arc(px, py, 7.5, 0, Math.PI*2); ctx.stroke();
     }
-    if (n.status === "PENDING") {
+    if (["PENDING", "IDLE", "MISSING"].includes(n.status)) {
       ctx.save();
       ctx.setLineDash([2, 2]);
       ctx.strokeStyle = "#64748B";
@@ -1368,14 +1512,20 @@ function initMapInteractions() {
 }
 
 async function fetchLog() {
+  const requestId = ++logRequestId;
   const sel = document.getElementById("logSelect");
   const exp = sel.value;
-  if (!exp) { document.getElementById("logBox").textContent = "(no experiment runs yet)"; return; }
+  if (demoMode) { document.getElementById("logBox").textContent = "Mô phỏng không đọc nhật ký thật."; return; }
+  if (!exp) { document.getElementById("logBox").textContent = "(chưa có lần chạy thí nghiệm)"; return; }
   try {
     const res = await fetch(`/api/log?exp=${encodeURIComponent(exp)}`);
+    if (!res.ok) throw new Error("Không tải được nhật ký thí nghiệm.");
     const data = await res.json();
-    document.getElementById("logBox").textContent = data.text || "(empty log)";
-  } catch (e) { console.error(e); }
+    if (requestId !== logRequestId || demoMode || sel.value !== exp) return;
+    document.getElementById("logBox").textContent = data.text || "(nhật ký trống)";
+  } catch (e) {
+    if (requestId === logRequestId && !demoMode) document.getElementById("logBox").textContent = e.message;
+  }
 }
 
 function renderAll(snap) {
@@ -1384,7 +1534,7 @@ function renderAll(snap) {
   const seats = Object.values((snap.fleet && snap.fleet.seats) || {});
   const activeSeats = seats.filter(s => s.status === "RUNNING").length;
   const keptN = traj.filter(r => r.decision === "KEEP").length;
-  const discN = traj.length - keptN;
+  const discN = traj.filter(r => r.decision === "DISCARD").length;
   const debN = ((snap.debate && snap.debate.rounds) || []).length;
 
   renderTopAndHero(snap);
@@ -1396,19 +1546,21 @@ function renderAll(snap) {
   buildMapNodes(snap);
 
   document.getElementById("mapHeadline").textContent =
-    `${keptN} verified result(s) across ${traj.length} total run(s). ${activeSeats} active seat(s) working the open edges.`;
+    `${keptN} lần chạy được giữ lại trong ${traj.length} lần hiển thị. ${activeSeats} agent có trạng thái đang chạy.`;
   document.getElementById("miniMapLabel").textContent =
-    traj.length ? `${traj[traj.length-1].experiment} · ${traj[traj.length-1].decision}` : "Map ready";
+    traj.length ? `${traj[traj.length-1].experiment} · ${statusName(traj[traj.length-1].decision)}` : "Chưa có kết quả thí nghiệm";
 
   document.getElementById("sumKeep").textContent = String(keptN);
   document.getElementById("sumDiscard").textContent = String(discN);
   document.getElementById("sumDebate").textContent = String(debN);
-  document.getElementById("findingsBox").textContent = snap.findings || "(empty)";
+  document.getElementById("findingsBox").textContent = snap.findings || "(chưa có nội dung)";
+  document.getElementById("footMeta").textContent = snap.ts ? `Cập nhật dữ liệu: ${new Date(snap.ts).toLocaleString('vi-VN')}` : "Chưa có thời điểm cập nhật";
 
   const sel = document.getElementById("logSelect");
   const prev = sel.value;
-  const expNames = [...new Set(traj.map(r => r.experiment).filter(Boolean))].reverse();
-  sel.innerHTML = expNames.map(n => `<option value="${esc(n)}">${esc(n)}</option>`).join("");
+  const expNames = [...new Set([...(snap.log_experiments || []), ...traj.map(r => r.experiment).filter(Boolean)])].reverse();
+  const options = expNames.map(n => `<option value="${esc(n)}">${esc(n)}</option>`).join("");
+  if (sel.innerHTML !== options) sel.innerHTML = options;
   if (prev && expNames.includes(prev)) sel.value = prev;
   fetchLog();
 }
@@ -1417,19 +1569,33 @@ function connectStream() {
   const dot = document.getElementById("liveDot");
   const lbl = document.getElementById("liveStatusLabel");
   const es = new EventSource("/api/stream");
-  es.onopen = () => { dot.classList.remove("offline"); lbl.textContent = "LIVE STREAM"; };
+  es.onopen = () => {
+    document.querySelectorAll(".live-dot").forEach(el => el.classList.remove("offline"));
+    lbl.textContent = "ĐÃ KẾT NỐI";
+  };
   es.onmessage = (ev) => {
-    try { renderAll(JSON.parse(ev.data)); } catch (e) { console.error(e); }
+    try {
+      liveSnap = JSON.parse(ev.data);
+      if (!demoMode) renderAll(liveSnap);
+    } catch (e) { showNotice("Không đọc được bản cập nhật từ máy chủ.", true); }
   };
   es.onerror = () => {
-    dot.classList.add("offline");
-    lbl.textContent = "RECONNECTING";
+    document.querySelectorAll(".live-dot").forEach(el => el.classList.add("offline"));
+    lbl.textContent = "ĐANG KẾT NỐI LẠI";
   };
 }
 
 initMapInteractions();
-window.addEventListener("resize", () => { if (lastSnap) renderOrganism(lastSnap); });
-fetch("/api/snapshot").then(r => r.json()).then(renderAll).catch(console.error);
+document.getElementById("organismCanvas").addEventListener("click", e => {
+  const card = e.target.closest("button[data-seat]");
+  if (card) toggleSeatFocus(card.dataset.seat);
+});
+window.addEventListener("resize", () => {
+  if (lastSnap) { renderOrganism(lastSnap); drawMiniMap(mapClusters); drawMap(); }
+});
+refreshSnapshot();
+if (new URLSearchParams(location.search).get("demo") === "1") toggleDemo();
+setInterval(() => { if (!document.hidden) fetchLog(); }, 2500);
 connectStream();
 </script>
 </body>

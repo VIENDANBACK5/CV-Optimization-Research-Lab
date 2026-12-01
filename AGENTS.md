@@ -1,12 +1,12 @@
-# CV & Optimization Research Lab (Codex CLI Rules)
+# CV & Optimization Research Lab (Antigravity & Codex CLI Rules)
 
-Workspace này dùng chung giữa **Claude Code** (Claude Pro) và **Codex CLI** (ChatGPT Plus) trên **Windows** và **Ubuntu GPU SSH**.
+Workspace này dùng chung theo kiến trúc **Tri-Brain**: **Antigravity** (web sâu, PDF gốc, boilerplate/baseline, soi hình ảnh), **Claude Code** (thiết kế method & code cốt lõi), và **Codex CLI** (phản biện toán & audit `D1–D6`) trên **Windows** và **Ubuntu GPU SSH**.
 
 ## Cách đọc trạng thái & Playbook khi vào phiên
-1. Chạy `python bin/orchestrator.py status` (đọc `research_state.json`, kiểm tra cổng chuyển pha).
+1. Chạy `python bin/orchestrator.py status` (đọc `research_state.json`, kiểm tra cổng chuyển pha & brain khuyến nghị cho pha hiện tại; tự động chạy bằng `python bin/orchestrator.py loop --backend auto`).
 2. Đọc `findings.md` (bộ nhớ dài hạn & các ràng buộc/lỗi đã học — KHÔNG lặp lại sai lầm cũ) và tra cứu kinh nghiệm liên dự án: `python bin/meta_learn.py query "<topic>"`.
 3. Đọc playbook đúng vai trò được giao trong `.agents/roles/` (đồng bộ 1-1 từ `.claude/agents/` qua `python bin/sync_agents.py`):
-   - `lit-reviewer.md` · `paper-analyst.md` · `method-theorist.md` · `critic-gate.md` · `experiment-coder.md` · `paper-writer.md`
+   - `antigravity-scout.md` · `lit-reviewer.md` · `paper-analyst.md` · `method-theorist.md` · `critic-gate.md` · `experiment-coder.md` · `paper-writer.md`
 4. Tận dụng toàn bộ skill nội bộ (`.agents/skills/`: `run-research`, `research-ideation`, `cv-training-recipes`, `cv-sanity-check`, `autoresearch-loop`, `paper-writing-and-plotting`, `codex-handoff`) và kho Orchestra-Research toàn cục qua `python bin/skill_bridge.py route <stage|topic>` (hoặc đọc `.agents/skill_catalog.md`).
 5. Kiểm tra môi trường nếu vừa chuyển từ Windows sang Ubuntu GPU: `python bin/env_doctor.py`.
 

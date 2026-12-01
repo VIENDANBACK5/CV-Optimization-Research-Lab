@@ -5,11 +5,13 @@ from __future__ import annotations
 import importlib.util
 import json
 import shutil
+import subprocess
 import sys
 import tempfile
 import threading
 import unittest
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "bin"))
@@ -493,7 +495,8 @@ class TestSyncSanityAndBenchmark(TempWorkspaceMixin, unittest.TestCase):
             base = f"http://127.0.0.1:{port}"
 
             html_body = urllib.request.urlopen(f"{base}/", timeout=5).read().decode("utf-8")
-            self.assertIn("Live Agent Fleet", html_body)
+            self.assertIn('<html lang="vi">', html_body)
+            self.assertIn("Đội agent trực tiếp", html_body)
 
             snap = json.loads(urllib.request.urlopen(f"{base}/api/snapshot", timeout=5).read().decode("utf-8"))
             self.assertIn("fleet", snap)
@@ -511,17 +514,143 @@ class TestSyncSanityAndBenchmark(TempWorkspaceMixin, unittest.TestCase):
             )
             act_res = json.loads(urllib.request.urlopen(req, timeout=5).read().decode("utf-8"))
             self.assertTrue(act_res["ok"])
+            self.assertTrue(act_res["snapshot"]["demo"])
+            self.assertEqual(act_res["snapshot"]["fleet"]["seats"]["antigravity"]["status"], "RUNNING")
+            self.assertEqual(act_res["snapshot"]["fleet"]["seats"]["codex-reviewer"]["status"], "RUNNING")
+            self.assertEqual(live_events.load_fleet(ws)["seats"]["codex-reviewer"]["status"], "IDLE")
 
             # Read first SSE frame from /api/stream
             with urllib.request.urlopen(f"{base}/api/stream", timeout=5) as sse:
                 line = sse.readline().decode("utf-8")
                 self.assertTrue(line.startswith("data: "), msg=f"Unexpected SSE line: {line!r}")
                 sse_snap = json.loads(line[6:])
-                self.assertEqual(sse_snap["fleet"]["seats"]["codex-reviewer"]["status"], "RUNNING")
+                self.assertEqual(sse_snap["fleet"]["seats"]["codex-reviewer"]["status"], "IDLE")
         finally:
             srv.shutdown()
             srv.server_close()
             t.join(timeout=2)
+
+    def test_tri_brain_auto_routing_and_antigravity_hooks(self) -> None:
+        ws = self.make_workspace()
+        (ws / ".claude" / "agents" / "antigravity-scout.md").write_text(
+            "---\nname: antigravity-scout\ndescription: scout\nmodel: flash\n---\n\nCompress outputs.\n",
+            encoding="utf-8",
+        )
+        sync_agents.sync_all(ws)
+
+        self.assertEqual(orchestrator.resolve_backend_for_stage("lit_review", "auto"), "antigravity")
+        self.assertEqual(orchestrator.resolve_backend_for_stage("method", "auto"), "claude")
+        self.assertEqual(orchestrator.resolve_backend_for_stage("critic_gate", "auto"), "codex")
+        self.assertEqual(orchestrator.resolve_backend_for_stage("baseline", "auto"), "antigravity")
+
+        prompt = orchestrator.build_stage_prompt(ws, "lit_review", backend="auto")
+        self.assertIn("brain=antigravity", prompt)
+        self.assertIn("antigravity-scout.md", prompt)
+
+        # Unattended `--backend auto` pauses gracefully on Antigravity stage when `agy` CLI is not invoked via runner_cmd
+        with mock.patch("shutil.which", return_value=None):
+            rc_handoff = orchestrator.run_loop(ws, backend="auto", hitl_mode="checkpoints", max_steps=1)
+        self.assertEqual(rc_handoff, 0)
+        self.assertTrue((ws / ".locks" / "next_prompt.md").is_file())
+        self.assertEqual(live_events.load_fleet(ws)["seats"]["antigravity"]["event_count"], 1)
+
+        # Full Tri-Brain stage switching via `--runner-cmd` with `{stage}` and `{backend}`
+        trace_path = ws / ".locks" / "tri_trace.jsonl"
+        runner_py = ws / "tri_worker.py"
+        runner_py.write_text(
+            "import json, sys\n"
+            "from pathlib import Path\n"
+            "root = Path.cwd()\n"
+            "stage, brain = sys.argv[1], sys.argv[2]\n"
+            "with open(root / '.locks' / 'tri_trace.jsonl', 'a', encoding='utf-8') as f:\n"
+            "    f.write(json.dumps({'stage': stage, 'backend': brain}) + '\\n')\n"
+            "st_p = root / 'research_state.json'\n"
+            "st = json.loads(st_p.read_text(encoding='utf-8'))\n"
+            "if stage == 'intake':\n"
+            "    st.update({'topic': 'Tri-Brain CV', 'target_metric': 'val_map'})\n"
+            "elif stage == 'lit_review':\n"
+            "    (root / 'literature' / 'references.bib').write_text('@article{a, title={A}, year={2025}}\\n')\n"
+            "    (root / 'literature' / 'survey.md').write_text('# Survey\\n\\n| Method | Metric |\\n|---|---|\\n| A | 40 |\\n')\n"
+            "elif stage == 'gap_analysis':\n"
+            "    (root / 'literature' / 'gap_analysis.md').write_text('# Gaps\\n\\nBounded IoU gap clearly isolated.\\n')\n"
+            "elif stage == 'method':\n"
+            "    (root / 'method' / 'proposal.md').write_text('# Proposal\\n\\nChanging loss scaling raises val_map by 2 points.\\n')\n"
+            "    (root / 'method' / 'math_proofs.md').write_text('# Proofs\\n\\nGradient bounded by 1 for all bbox inputs.\\n')\n"
+            "elif stage == 'critic_gate':\n"
+            "    (root / 'method' / 'critic_review.md').write_text('## Critic Review\\n\\nD1=4 D2=4 D3=4 D4=4 D5=4 D6=4\\nVERDICT: GO\\n', encoding='utf-8')\n"
+            "    st['gate_decision'] = 'GO'\n"
+            "st_p.write_text(json.dumps(st, indent=2), encoding='utf-8')\n",
+            encoding="utf-8",
+        )
+        rc_auto = orchestrator.run_loop(
+            ws,
+            backend="auto",
+            runner_cmd=f'"{sys.executable}" "{runner_py}" {{stage}} {{backend}}',
+            hitl_mode="auto",
+            max_steps=5,
+        )
+        self.assertEqual(rc_auto, 0)
+        trace = [json.loads(line) for line in trace_path.read_text(encoding="utf-8").splitlines() if line.strip()]
+        self.assertEqual(
+            [(r["stage"], r["backend"]) for r in trace],
+            [
+                ("intake", "antigravity"),
+                ("lit_review", "antigravity"),
+                ("gap_analysis", "claude"),
+                ("method", "claude"),
+                ("critic_gate", "codex"),
+            ],
+        )
+
+        # Antigravity hook contract & cwd=.agents execution matching .agents/hooks.json
+        agents_dir = ws / ".agents"
+        agents_dir.mkdir(parents=True, exist_ok=True)
+        hook_script = Path(live_events.__file__).resolve()
+        pre_res = subprocess.run(
+            [sys.executable, str(hook_script), "--root", str(ws), "antigravity-hook", "--event", "PreToolUse"],
+            cwd=str(agents_dir),
+            input=json.dumps(
+                {
+                    "hookEventName": "PreToolUse",
+                    "conversationId": "conv_1234",
+                    "modelName": "gemini-flash",
+                    "toolCall": {"id": "tc1", "name": "run_command", "args": {"CommandLine": "python bin/lit_fetch.py"}},
+                }
+            ),
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        self.assertEqual(json.loads(pre_res.stdout.strip()), {"decision": "allow"})
+        self.assertEqual(live_events.load_fleet(ws)["seats"]["antigravity"]["status"], "RUNNING")
+        self.assertEqual(live_events.load_fleet(ws)["seats"]["antigravity"]["tool"], "run_command")
+
+        post_err = subprocess.run(
+            [sys.executable, str(hook_script), "--root", str(ws), "antigravity-hook", "--event", "PostToolUse"],
+            cwd=str(agents_dir),
+            input=json.dumps(
+                {
+                    "hookEventName": "PostToolUse",
+                    "toolCall": {"id": "tc1", "name": "run_command", "args": {}},
+                    "error": "exit status 1",
+                }
+            ),
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        self.assertEqual(json.loads(post_err.stdout.strip()), {})
+        self.assertEqual(live_events.load_fleet(ws)["seats"]["antigravity"]["status"], "ERROR")
+
+        bad_pre = subprocess.run(
+            [sys.executable, str(hook_script), "--root", str(ws), "antigravity-hook", "--event", "PreToolUse"],
+            cwd=str(agents_dir),
+            input="{broken-json",
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        self.assertEqual(json.loads(bad_pre.stdout.strip()), {"decision": "allow"})
 
 
 if __name__ == "__main__":

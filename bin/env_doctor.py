@@ -63,6 +63,12 @@ def main() -> int:
             print(f"  [WARN] optional tool not found on PATH: {tool}")
             warns += 1
 
+    agy_path = check_cmd("agy")
+    if agy_path:
+        print(f"  [OK] agy (Antigravity CLI): {agy_path}")
+    else:
+        print("  [INFO] optional headless CLI 'agy' not on PATH — Antigravity App handoff & hooks still active")
+
     tex_bin = next((t for t in ("tectonic", "pdflatex", "xelatex", "lualatex") if check_cmd(t)), None)
     if tex_bin:
         print(f"  [OK] LaTeX compiler: {check_cmd(tex_bin)}")
@@ -127,6 +133,12 @@ def main() -> int:
         print("  [OK] Claude Code live hooks configured (.claude/settings.json)")
     else:
         print("  [WARN] Missing .claude/settings.json hooks for live fleet UI")
+        warns += 1
+
+    if (root / ".agents" / "hooks.json").is_file():
+        print("  [OK] Antigravity live hooks configured (.agents/hooks.json)")
+    else:
+        print("  [WARN] Missing .agents/hooks.json hooks for Antigravity live telemetry")
         warns += 1
 
     print(f"Summary: {errs} error(s), {warns} warning(s)")

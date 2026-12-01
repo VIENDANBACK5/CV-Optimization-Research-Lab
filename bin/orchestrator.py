@@ -9,11 +9,14 @@ via prompt export, Claude Code CLI, Codex CLI, or custom runner commands.
 from __future__ import annotations
 
 import argparse
+import asyncio
 import html
+import importlib.util
 import json
 import os
 import re
 import shlex
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -38,6 +41,44 @@ STAGE_ROLE_MAP: dict[str, str] = {
     "paper_writing": "paper-writer",
     "done": "coordinator",
 }
+
+# Cost-optimal Tri-Brain routing for `--backend auto`:
+# Antigravity (Gemini + browser/PDF) handles scouting/boilerplate;
+# Claude handles synthesis/method/experiment design; Codex (GPT) audits math & D1-D6.
+STAGE_BACKEND_MAP: dict[str, str] = {
+    "intake": "antigravity",
+    "lit_review": "antigravity",
+    "gap_analysis": "claude",
+    "method": "claude",
+    "critic_gate": "codex",
+    "baseline": "antigravity",
+    "experimenting": "claude",
+    "paper_writing": "claude",
+    "done": "prompt",
+}
+
+
+def resolve_backend_for_stage(stage: str, backend: str) -> str:
+    """Resolve concrete backend ('prompt'|'claude'|'codex'|'antigravity') for a stage."""
+    if backend == "auto":
+        return STAGE_BACKEND_MAP.get(stage, "claude")
+    return backend
+
+
+def backend_requires_interactive_handoff(eff_backend: str, runner_cmd: str | None) -> bool:
+    """Return True when a backend should emit prompt + pause for interactive execution."""
+    if runner_cmd:
+        return False
+    if eff_backend == "prompt":
+        return True
+    if eff_backend == "antigravity":
+        has_agy = shutil.which("agy") is not None
+        has_sdk = (
+            os.environ.get("CV_LAB_AGY_SDK") == "1"
+            and importlib.util.find_spec("google.antigravity") is not None
+        )
+        return not (has_agy or has_sdk)
+    return False
 
 HITL_CHECKPOINT_TRANSITIONS: set[tuple[str, str]] = {
     ("gap_analysis", "method"),
@@ -265,12 +306,13 @@ def pivot_stage(root: Path, *, target: str = "method", reason: str = "Outer loop
 
 
 def build_stage_prompt(root: Path, stage: str, *, backend: str = "prompt") -> str:
-    """Construct a concise, role-grounded prompt for Claude Code or Codex CLI."""
+    """Construct a concise, role-grounded prompt for Antigravity, Claude Code, or Codex CLI."""
+    eff_backend = resolve_backend_for_stage(stage, backend)
     state = load_state(root)
     role = STAGE_ROLE_MAP.get(stage, "coordinator")
     role_file = (
         root / ".claude" / "agents" / f"{role}.md"
-        if backend == "claude"
+        if eff_backend == "claude"
         else root / ".agents" / "roles" / f"{role}.md"
     )
     role_hint = (
@@ -278,6 +320,14 @@ def build_stage_prompt(root: Path, stage: str, *, backend: str = "prompt") -> st
         if role_file.is_file()
         else f"Act as role `{role}`."
     )
+    scout_hint = ""
+    if eff_backend == "antigravity":
+        scout_md = root / ".agents" / "roles" / "antigravity-scout.md"
+        if scout_md.is_file():
+            scout_hint = (
+                f"\nTri-Brain Antigravity rule: follow `{scout_md.relative_to(root).as_posix()}` "
+                "— compress all web/PDF findings cleanly onto disk so Claude/Codex consume minimal tokens."
+            )
     ok, missing = check_stage_exit_gate(root, stage)
     missing_txt = "; ".join(missing) if missing else "Ready to advance."
     routed = route_for_stage(root, stage)
@@ -288,8 +338,8 @@ def build_stage_prompt(root: Path, stage: str, *, backend: str = "prompt") -> st
             skill_lines.append(f"      ref: `{ref}`")
     skills_block = "\n".join(skill_lines) if skill_lines else "  - (run `python bin/skill_bridge.py route`)"
     return (
-        f"[cv-opt-research-lab | stage={stage} | role={role}]\n"
-        f"{role_hint}\n"
+        f"[cv-opt-research-lab | stage={stage} | role={role} | brain={eff_backend}]\n"
+        f"{role_hint}{scout_hint}\n"
         f"Read `research_state.json` and `findings.md` first.\n"
         f"Topic: {state.get('topic') or '(unset)'} | Metric: {state.get('target_metric') or '(unset)'} "
         f"({state.get('direction')}) | Baseline: {state.get('baseline_value')} | Best: {state.get('best_value')}.\n"
@@ -301,6 +351,8 @@ def build_stage_prompt(root: Path, stage: str, *, backend: str = "prompt") -> st
 
 def generate_progress_html(root: Path, *, out_path: Path | None = None) -> Path:
     """Render a self-contained HTML progress presentation in to_human/ (0-autoresearch-skill style)."""
+    stage_labels = dict(zip(STAGE_ORDER, ("Tiếp nhận", "Tổng quan tài liệu", "Phân tích khoảng trống", "Xây dựng phương pháp", "Phản biện phương pháp", "Tái lập đối chứng", "Thực nghiệm", "Viết bài và kiểm tra", "Hoàn tất")))
+    decision_labels = {"KEEP": "Giữ lại", "DISCARD": "Loại bỏ", "GO": "Thông qua", "NO-GO": "Không thông qua", "pending": "Đang chờ"}
     state = load_state(root)
     traj = read_jsonl(root / "experiments" / "trajectory.jsonl")
     findings_raw = ""
@@ -309,7 +361,7 @@ def generate_progress_html(root: Path, *, out_path: Path | None = None) -> Path:
 
     base_v = state.get("baseline_value")
     best_v = state.get("best_value")
-    delta_s = "n/a"
+    delta_s = "chưa có"
     if isinstance(base_v, (int, float)) and isinstance(best_v, (int, float)):
         diff = float(best_v) - float(base_v)
         delta_s = f"{diff:+.4g}"
@@ -326,11 +378,11 @@ def generate_progress_html(root: Path, *, out_path: Path | None = None) -> Path:
             f"<td>{html.escape(str(r.get('hypothesis', '')))}</td>"
             f"<td>{html.escape(val_txt)}</td>"
             f"<td>{html.escape(str(r.get('wall_sec', '')))}s</td>"
-            f"<td><span class=\"badge {badge_cls}\">{html.escape(dec)}</span></td>"
+            f"<td><span class=\"badge {badge_cls}\">{html.escape(decision_labels.get(dec, dec))}</span></td>"
             "</tr>"
         )
     if not rows_html:
-        rows_html.append("<tr><td colspan=\"5\">No experiments recorded yet.</td></tr>")
+        rows_html.append("<tr><td colspan=\"5\">Chưa có thí nghiệm được ghi nhận.</td></tr>")
 
     fig_blocks: list[str] = []
     fig_dir = root / "paper" / "figures"
@@ -343,10 +395,10 @@ def generate_progress_html(root: Path, *, out_path: Path | None = None) -> Path:
             )
 
     doc_html = f"""<!DOCTYPE html>
-<html lang="en">
+<html lang="vi">
 <head>
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>{html.escape(str(state.get('project_name') or 'Research Progress'))}</title>
+<title>{html.escape(str(state.get('project_name') or 'Tiến độ nghiên cứu'))}</title>
 <style>
 *{{margin:0;padding:0;box-sizing:border-box}}
 body{{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',system-ui,sans-serif;background:#0d1117;color:#e6edf3;line-height:1.6;padding:2rem;max-width:1080px;margin:0 auto}}
@@ -371,25 +423,25 @@ th{{color:#8b949e;font-size:.78rem;text-transform:uppercase}}
 <body>
 <header>
   <h1>{html.escape(str(state.get('project_name') or 'cv-opt-research-lab'))}</h1>
-  <p class="subtitle">{html.escape(str(state.get('topic') or 'CV & Optimization Research Pipeline'))}</p>
+  <p class="subtitle">{html.escape(str(state.get('topic') or 'Quy trình nghiên cứu CV và tối ưu hóa'))}</p>
   <p class="meta">
-    <span>Stage: {html.escape(str(state.get('stage')))}</span>
-    <span>Metric: {html.escape(str(state.get('target_metric') or 'unset'))}</span>
-    <span>Runs: {len(traj)}</span>
-    <span>Updated: {html.escape(utc_now_iso())}</span>
+    <span>Pha: {html.escape(stage_labels.get(str(state.get('stage')), str(state.get('stage'))))}</span>
+    <span>Chỉ số: {html.escape(str(state.get('target_metric') or 'chưa chọn'))}</span>
+    <span>Lần chạy: {len(traj)}</span>
+    <span>Cập nhật: {html.escape(utc_now_iso())}</span>
   </p>
 </header>
 <section><div class="result-grid">
-  <div class="stat-card positive"><div class="value">{html.escape(str(best_v if best_v is not None else 'n/a'))}</div><div class="label">Best ({html.escape(str(state.get('best_experiment') or '-'))})</div></div>
-  <div class="stat-card"><div class="value">{html.escape(str(base_v if base_v is not None else 'n/a'))}</div><div class="label">Baseline</div></div>
-  <div class="stat-card positive"><div class="value">{html.escape(delta_s)}</div><div class="label">Delta vs Baseline</div></div>
-  <div class="stat-card"><div class="value">{html.escape(str(state.get('gate_decision')))}</div><div class="label">Critic Gate</div></div>
+  <div class="stat-card positive"><div class="value">{html.escape(str(best_v if best_v is not None else 'chưa có'))}</div><div class="label">Tốt nhất ({html.escape(str(state.get('best_experiment') or '-'))})</div></div>
+  <div class="stat-card"><div class="value">{html.escape(str(base_v if base_v is not None else 'chưa có'))}</div><div class="label">Đối chứng</div></div>
+  <div class="stat-card positive"><div class="value">{html.escape(delta_s)}</div><div class="label">Chênh lệch với đối chứng</div></div>
+  <div class="stat-card"><div class="value">{html.escape(decision_labels.get(str(state.get('gate_decision')), str(state.get('gate_decision'))))}</div><div class="label">Phản biện phương pháp</div></div>
 </div></section>
-<section><h2>Experiments</h2>
-<div class="card"><table><thead><tr><th>Experiment</th><th>Hypothesis</th><th>Metric</th><th>Wall</th><th>Decision</th></tr></thead>
+<section><h2>Thí nghiệm</h2>
+<div class="card"><table><thead><tr><th>Thí nghiệm</th><th>Giả thuyết</th><th>Chỉ số</th><th>Thời gian</th><th>Quyết định</th></tr></thead>
 <tbody>{''.join(rows_html)}</tbody></table></div></section>
-{('<section><h2>Figures</h2>' + ''.join(fig_blocks) + '</section>') if fig_blocks else ''}
-<section><h2>Findings Memory (findings.md)</h2><div class="card"><pre>{html.escape(findings_raw)}</pre></div></section>
+{('<section><h2>Hình minh họa</h2>' + ''.join(fig_blocks) + '</section>') if fig_blocks else ''}
+<section><h2>Ghi nhớ dự án (findings.md)</h2><div class="card"><pre>{html.escape(findings_raw)}</pre></div></section>
 </body></html>
 """
     target = out_path or (root / "to_human" / "progress_report.html")
@@ -407,6 +459,81 @@ def _split_cmd(cmd_str: str) -> list[str]:
     return parts
 
 
+def _run_antigravity_dispatch(
+    root: Path,
+    stage: str,
+    prompt: str,
+    pf: Path,
+    *,
+    capture_output: bool,
+    write_access: bool,
+) -> tuple[int, str]:
+    """Execute via `agy` CLI or optional `google-antigravity` SDK; otherwise emit App handoff."""
+    agy_bin = shutil.which("agy")
+    if agy_bin:
+        cmd_a = [agy_bin, "-p", *(["--dangerously-skip-permissions"] if write_access else []), prompt]
+        emit_event(root, agent="antigravity", event_type="StageDispatch", status="RUNNING", task=stage, tool="agy")
+        proc = subprocess.run(
+            cmd_a,
+            cwd=str(root),
+            stdout=subprocess.PIPE if capture_output else None,
+            stderr=subprocess.STDOUT if capture_output else None,
+            text=True,
+        )
+        out = proc.stdout or ""
+        if capture_output and out:
+            print(out, end="" if out.endswith("\n") else "\n")
+        emit_event(
+            root,
+            agent="antigravity",
+            event_type="StageFinish",
+            status="IDLE" if proc.returncode == 0 else "ERROR",
+            task=stage,
+            tool="agy",
+            detail=f"rc={proc.returncode}",
+        )
+        return proc.returncode, out
+
+    if os.environ.get("CV_LAB_AGY_SDK") == "1" and importlib.util.find_spec("google.antigravity") is not None:
+        from google.antigravity import Agent, CapabilitiesConfig, LocalAgentConfig  # type: ignore
+
+        async def _run_sdk() -> str:
+            cfg = LocalAgentConfig(capabilities=CapabilitiesConfig()) if write_access else LocalAgentConfig()
+            chunks: list[str] = []
+            async with Agent(cfg) as ag:
+                resp = await ag.chat(prompt)
+                async for tok in resp:
+                    chunks.append(tok)
+                    if not capture_output:
+                        sys.stdout.write(tok)
+                        sys.stdout.flush()
+            return "".join(chunks)
+
+        emit_event(root, agent="antigravity", event_type="StageDispatch", status="RUNNING", task=stage, tool="agy-sdk")
+        try:
+            text_out = asyncio.run(_run_sdk())
+            emit_event(root, agent="antigravity", event_type="StageFinish", status="IDLE", task=stage, tool="agy-sdk")
+            if capture_output and text_out:
+                print(text_out, end="" if text_out.endswith("\n") else "\n")
+            return 0, text_out
+        except Exception as exc:
+            emit_event(root, agent="antigravity", event_type="StageFinish", status="ERROR", task=stage, tool="agy-sdk", detail=str(exc))
+            return 1, str(exc)
+
+    emit_event(
+        root,
+        agent="antigravity",
+        event_type="AntigravityHandoff",
+        status="IDLE",
+        task=stage,
+        tool="antigravity-app",
+        detail=f"Wrote {pf.relative_to(root).as_posix()}",
+    )
+    print(f"orchestrator: stage={stage} routed to Antigravity App -> {pf.relative_to(root)}")
+    print(prompt)
+    return 0, ""
+
+
 def _dispatch_backend(
     root: Path,
     stage: str,
@@ -421,12 +548,14 @@ def _dispatch_backend(
     capture_output: bool = False,
     write_access: bool = True,
 ) -> tuple[int, str]:
+    eff_backend = resolve_backend_for_stage(stage, backend)
     pf = prompt_file or (root / ".locks" / "next_prompt.md")
     atomic_write_text(pf, prompt + "\n")
 
     if runner_cmd:
         cmd = [
             part.replace("{stage}", stage)
+            .replace("{backend}", eff_backend)
             .replace("{prompt_file}", str(pf))
             .replace("{role}", role)
             .replace("{round}", str(round_num))
@@ -445,11 +574,20 @@ def _dispatch_backend(
             print(out, end="" if out.endswith("\n") else "\n")
         return proc.returncode, out
 
-    if backend == "prompt":
+    if eff_backend == "prompt":
         print(f"orchestrator: wrote prompt to {pf.relative_to(root)}")
         print(prompt)
         return 0, ""
-    if backend == "claude":
+    if eff_backend == "antigravity":
+        return _run_antigravity_dispatch(
+            root,
+            stage,
+            prompt,
+            pf,
+            capture_output=capture_output,
+            write_access=write_access,
+        )
+    if eff_backend == "claude":
         cmd_c = ["claude", "-p", *(["--permission-mode", "acceptEdits"] if write_access else []), prompt]
         proc = subprocess.run(
             cmd_c,
@@ -462,7 +600,7 @@ def _dispatch_backend(
         if capture_output and out:
             print(out, end="" if out.endswith("\n") else "\n")
         return proc.returncode, out
-    if backend == "codex":
+    if eff_backend == "codex":
         cmd_x = ["codex", "exec", *(["-s", "workspace-write"] if write_access else []), prompt]
         proc = subprocess.run(
             cmd_x,
@@ -476,7 +614,7 @@ def _dispatch_backend(
             print(out, end="" if out.endswith("\n") else "\n")
         return proc.returncode, out
 
-    raise ValueError(f"Unsupported backend: {backend}")
+    raise ValueError(f"Unsupported backend: {eff_backend}")
 
 
 DEBATE_TARGETS: dict[str, dict[str, Any]] = {
@@ -591,11 +729,12 @@ def run_debate(
             f"`VERDICT: GO` or `VERDICT: NO-GO — <actionable fixes>`."
         )
 
-        # In prompt-only mode without pre-written round file, emit prompt and pause cleanly
-        if critic_backend == "prompt" and not critic_cmd and not c_file.is_file():
+        # In interactive/prompt mode without pre-written round file, emit prompt and pause cleanly
+        if backend_requires_interactive_handoff(critic_backend, critic_cmd) and not c_file.is_file():
+            c_seat_wait = "antigravity" if critic_backend == "antigravity" else ("codex-reviewer" if critic_backend == "codex" else critic_role)
             emit_event(
                 root,
-                agent="codex-reviewer" if critic_backend == "codex" else critic_role,
+                agent=c_seat_wait,
                 event_type="DebatePrompt",
                 status="IDLE",
                 task=f"Round {rnd}/{rounds} ({target})",
@@ -605,7 +744,7 @@ def run_debate(
                 root,
                 spec["stage"],
                 c_prompt,
-                backend="prompt",
+                backend=critic_backend,
                 runner_cmd=None,
                 prompt_file=c_prompt_file,
                 role=critic_role,
@@ -621,7 +760,7 @@ def run_debate(
                 "history": history,
             }
 
-        c_seat = "codex-reviewer" if critic_backend == "codex" else critic_role
+        c_seat = "antigravity" if critic_backend == "antigravity" else ("codex-reviewer" if critic_backend == "codex" else critic_role)
         emit_event(root, agent=c_seat, event_type="DebateCriticStart", status="RUNNING", task=f"Round {rnd}/{rounds} ({target})", tool=critic_backend)
         if c_file.is_file() and (critic_cmd or critic_backend != "prompt"):
             c_file.unlink()
@@ -688,13 +827,13 @@ def run_debate(
             f"Summarize your revisions and responses in `{r_file.relative_to(root).as_posix()}`."
         )
 
-        if proposer_backend == "prompt" and not proposer_cmd and not r_file.is_file():
+        if backend_requires_interactive_handoff(proposer_backend, proposer_cmd) and not r_file.is_file():
             history.append(round_rec)
             _dispatch_backend(
                 root,
                 spec["stage"],
                 r_prompt,
-                backend="prompt",
+                backend=proposer_backend,
                 runner_cmd=None,
                 prompt_file=r_prompt_file,
                 role=proposer_role,
@@ -710,7 +849,7 @@ def run_debate(
                 "history": history,
             }
 
-        p_seat = "codex-reviewer" if proposer_backend == "codex" else proposer_role
+        p_seat = "antigravity" if proposer_backend == "antigravity" else ("codex-reviewer" if proposer_backend == "codex" else proposer_role)
         emit_event(root, agent=p_seat, event_type="DebateRebuttalStart", status="RUNNING", task=f"Round {rnd}/{rounds} ({target})", tool=proposer_backend)
         if r_file.is_file() and (proposer_cmd or proposer_backend != "prompt"):
             r_file.unlink()
@@ -825,14 +964,18 @@ def run_loop(
                     return 0
                 continue
 
+        eff_backend = resolve_backend_for_stage(stage, backend)
+
         # Optional multi-round adversarial debate at critic_gate
-        if stage == "critic_gate" and debate_rounds > 0 and not runner_cmd and backend != "prompt":
+        if stage == "critic_gate" and debate_rounds > 0 and not runner_cmd and eff_backend != "prompt":
+            deb_proposer = "claude" if backend == "auto" else eff_backend
+            deb_critic = critic_backend or ("codex" if backend == "auto" else eff_backend)
             res = run_debate(
                 root,
                 target="method",
                 rounds=debate_rounds,
-                proposer_backend=backend,
-                critic_backend=critic_backend or backend,
+                proposer_backend=deb_proposer,
+                critic_backend=deb_critic,
             )
             if res.get("verdict") == "NO-GO":
                 advance_stage(root, require_multiseed=require_multiseed)
@@ -841,14 +984,14 @@ def run_loop(
         # Check if current stage already satisfies its exit gate
         ready, missing = check_stage_exit_gate(root, stage, require_multiseed=require_multiseed)
         if not ready:
-            prompt = build_stage_prompt(root, stage, backend=backend)
-            if backend == "prompt" and not runner_cmd:
-                _dispatch_backend(root, stage, prompt, backend="prompt", runner_cmd=None)
+            prompt = build_stage_prompt(root, stage, backend=eff_backend)
+            if backend_requires_interactive_handoff(eff_backend, runner_cmd):
+                _dispatch_backend(root, stage, prompt, backend=eff_backend, runner_cmd=None)
                 return 0
 
             dispatched_ok = False
             for attempt in range(1, max_retries + 1):
-                rc, _ = _dispatch_backend(root, stage, prompt, backend=backend, runner_cmd=runner_cmd)
+                rc, _ = _dispatch_backend(root, stage, prompt, backend=eff_backend, runner_cmd=runner_cmd)
                 ready_after, missing_after = check_stage_exit_gate(
                     root, stage, require_multiseed=require_multiseed
                 )
@@ -856,7 +999,7 @@ def run_loop(
                     dispatched_ok = True
                     break
                 print(
-                    f"orchestrator: stage={stage} attempt {attempt}/{max_retries} incomplete: {missing_after}",
+                    f"orchestrator: stage={stage} (brain={eff_backend}) attempt {attempt}/{max_retries} incomplete: {missing_after}",
                     file=sys.stderr,
                 )
             if not dispatched_ok:
@@ -906,20 +1049,20 @@ def main(argv: list[str] | None = None) -> int:
     p_piv.add_argument("--reason", default="Manual research pivot")
 
     p_loop = sub.add_parser("loop", help="Run controlled orchestration loop")
-    p_loop.add_argument("--backend", default="prompt", choices=["prompt", "claude", "codex"])
-    p_loop.add_argument("--runner-cmd", default=None, help="Custom shell template with {stage} and {prompt_file}")
+    p_loop.add_argument("--backend", default="prompt", choices=["prompt", "claude", "codex", "antigravity", "auto"])
+    p_loop.add_argument("--runner-cmd", default=None, help="Custom shell template with {stage}, {backend}, and {prompt_file}")
     p_loop.add_argument("--hitl-mode", default="checkpoints", choices=["checkpoints", "step", "auto"])
     p_loop.add_argument("--max-steps", type=int, default=12)
     p_loop.add_argument("--max-retries", type=int, default=2)
     p_loop.add_argument("--require-multiseed", action="store_true")
     p_loop.add_argument("--debate-rounds", type=int, default=0, help="Run multi-round debate at critic_gate")
-    p_loop.add_argument("--critic-backend", default=None, choices=["prompt", "claude", "codex"])
+    p_loop.add_argument("--critic-backend", default=None, choices=["prompt", "claude", "codex", "antigravity"])
 
     p_deb = sub.add_parser("debate", help="Run multi-round cross-agent adversarial debate (Proposer <-> Critic)")
     p_deb.add_argument("--target", default="method", choices=["method", "paper", "gap"])
     p_deb.add_argument("--rounds", type=int, default=2, help="Max debate rounds (stops early on VERDICT: GO)")
-    p_deb.add_argument("--proposer-backend", default="claude", choices=["claude", "codex", "prompt"])
-    p_deb.add_argument("--critic-backend", default="codex", choices=["claude", "codex", "prompt"])
+    p_deb.add_argument("--proposer-backend", default="claude", choices=["claude", "codex", "antigravity", "prompt"])
+    p_deb.add_argument("--critic-backend", default="codex", choices=["claude", "codex", "antigravity", "prompt"])
     p_deb.add_argument("--proposer-cmd", default=None, help="Custom command template for proposer")
     p_deb.add_argument("--critic-cmd", default=None, help="Custom command template for critic")
     p_deb.add_argument("--json", action="store_true")
@@ -938,6 +1081,7 @@ def main(argv: list[str] | None = None) -> int:
         payload = {
             "stage": stage,
             "role": STAGE_ROLE_MAP.get(stage, "coordinator"),
+            "recommended_backend": STAGE_BACKEND_MAP.get(stage, "claude"),
             "ready_to_advance": ready,
             "missing_gates": missing,
             "outer_loop": outer,
@@ -946,7 +1090,10 @@ def main(argv: list[str] | None = None) -> int:
         if args.json:
             print(json.dumps(payload, indent=2, ensure_ascii=False))
         else:
-            print(f"Stage: {stage} (role={payload['role']}, status={state.get('status')})")
+            print(
+                f"Stage: {stage} (role={payload['role']}, brain={payload['recommended_backend']}, "
+                f"status={state.get('status')})"
+            )
             print(f"Ready to advance: {ready}")
             if missing:
                 print("Missing gates:")

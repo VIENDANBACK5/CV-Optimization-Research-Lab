@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import sys
 import time
 from pathlib import Path
@@ -28,6 +29,7 @@ from state import load_state
 
 DEFAULT_SEATS: list[dict[str, str]] = [
     {"id": "coordinator", "label": "Coordinator", "role": "Pipeline & Outer Loop"},
+    {"id": "antigravity", "label": "Antigravity", "role": "Web / PDF / Visual Scout"},
     {"id": "lit-reviewer", "label": "Lit Reviewer", "role": "arXiv / CrossRef / BibTeX"},
     {"id": "paper-analyst", "label": "Paper Analyst", "role": "Deconstruction & Gaps"},
     {"id": "method-theorist", "label": "Method Theorist", "role": "Formulation & Proofs"},
@@ -95,6 +97,8 @@ def _normalize_agent_id(raw: str | None) -> str:
     for seat in DEFAULT_SEATS:
         if seat["id"] in low or seat["label"].lower() in low:
             return seat["id"]
+    if "antigravity" in low or low in ("agy", "gemini", "scout", "browser"):
+        return "antigravity"
     if "codex" in low:
         return "codex-reviewer"
     if "critic" in low or "review" in low:
@@ -187,19 +191,23 @@ def emit_event(
 def _summarize_tool_input(tool_name: str, tool_input: Any) -> str:
     if not isinstance(tool_input, dict):
         return str(tool_input or "")[:120]
-    if "command" in tool_input:
-        return str(tool_input["command"])[:140]
-    if "file_path" in tool_input:
-        return str(tool_input["file_path"])[-120:]
-    if "path" in tool_input:
-        return str(tool_input["path"])[-120:]
+    for key in ("command", "CommandLine"):
+        if key in tool_input:
+            return str(tool_input[key])[:140]
+    for key in ("file_path", "Path", "path"):
+        if key in tool_input:
+            return str(tool_input[key])[-120:]
     if "pattern" in tool_input:
         return f"pattern={tool_input['pattern']}"[:120]
     if "subagent_type" in tool_input:
         desc = tool_input.get("description") or tool_input.get("prompt") or ""
         return f"subagent={tool_input['subagent_type']} {str(desc)[:90]}".strip()
-    if "query" in tool_input:
-        return str(tool_input["query"])[:120]
+    if "TypeName" in tool_input:
+        role = tool_input.get("Role") or ""
+        return f"subagent={tool_input['TypeName']} {str(role)[:80]}".strip()
+    for key in ("query", "Query"):
+        if key in tool_input:
+            return str(tool_input[key])[:120]
     return ", ".join(f"{k}={str(v)[:30]}" for k, v in list(tool_input.items())[:3])
 
 
@@ -299,6 +307,86 @@ def process_claude_hook(root: Path, payload: dict[str, Any]) -> dict[str, Any]:
     )
 
 
+def process_antigravity_hook(
+    root: Path,
+    payload: dict[str, Any],
+    *,
+    default_event: str = "",
+) -> tuple[dict[str, Any], dict[str, Any]]:
+    """Translate an Antigravity camelCase hook payload into live telemetry + stdout JSON."""
+    ev_name = str(payload.get("hookEventName") or payload.get("hook_event_name") or default_event or "HookEvent")
+    model_name = str(payload.get("modelName") or "")
+    tool_call = payload.get("toolCall") if isinstance(payload.get("toolCall"), dict) else {}
+    tool_name = str(tool_call.get("name") or "")
+    tool_detail = _summarize_tool_input(tool_name, tool_call.get("args")) if tool_name else ""
+
+    if ev_name == "SessionStart":
+        rec = emit_event(
+            root,
+            agent="antigravity",
+            event_type="SessionStart",
+            status="RUNNING",
+            task=f"Antigravity ({model_name or 'active'})",
+            detail=f"conv={str(payload.get('conversationId', ''))[:12]}",
+        )
+        return rec, {}
+
+    if ev_name == "PreInvocation":
+        user_txt = str(payload.get("lastUserInput") or "Antigravity reasoning").strip()
+        rec = emit_event(
+            root,
+            agent="antigravity",
+            event_type="PreInvocation",
+            status="RUNNING",
+            task=user_txt[:140],
+            detail=f"model={model_name}" if model_name else "invocation",
+        )
+        return rec, {}
+
+    if ev_name == "PreToolUse":
+        rec = emit_event(
+            root,
+            agent="antigravity",
+            event_type="PreToolUse",
+            status="RUNNING",
+            tool=tool_name,
+            detail=tool_detail,
+        )
+        return rec, {"decision": "allow"}
+
+    if ev_name == "PostToolUse":
+        err = str(payload.get("error") or "").strip()
+        rec = emit_event(
+            root,
+            agent="antigravity",
+            event_type="PostToolUse",
+            status="ERROR" if err else "RUNNING",
+            tool=tool_name,
+            detail=err or (f"done: {tool_detail}" if tool_detail else f"done: {tool_name}"),
+        )
+        return rec, {}
+
+    if ev_name == "Stop":
+        rec = emit_event(
+            root,
+            agent="antigravity",
+            event_type="Stop",
+            status="IDLE",
+            detail=str(payload.get("terminationReason") or "turn completed"),
+        )
+        return rec, {}
+
+    rec = emit_event(
+        root,
+        agent="antigravity",
+        event_type=ev_name,
+        status="RUNNING",
+        tool=tool_name,
+        detail=tool_detail or model_name,
+    )
+    return rec, {}
+
+
 def _collect_debate_snapshot(root: Path) -> dict[str, Any]:
     rounds: list[dict[str, Any]] = []
     for target, folder in (("method", "method/debate"), ("paper", "paper/debate"), ("gap", "literature/debate")):
@@ -316,6 +404,7 @@ def _collect_debate_snapshot(root: Path) -> dict[str, Any]:
                 "rebuttal_file": str(rfile.relative_to(root).as_posix()) if rfile.is_file() else None,
                 "critic_preview": txt[:900],
                 "rebuttal_preview": rfile.read_text(encoding="utf-8", errors="replace")[:700] if rfile.is_file() else "",
+                "verdict": (re.findall(r"^\s*(?:[-*]\s*)?(?:\*\*)?VERDICT:\s*(NO-GO|GO)\b", txt, re.MULTILINE | re.IGNORECASE) or ["pending"])[-1].upper(),
             })
     review_txt = ""
     if (root / "method" / "critic_review.md").is_file():
@@ -344,15 +433,30 @@ def build_snapshot(root: Path, *, max_events: int = 80) -> dict[str, Any]:
 
     # Read stage readiness lazily without circular import side-effects
     missing_gates: list[str] = []
+    gate_ready: bool | None = None
+    snapshot_errors: list[str] = []
+    eval_ok: bool | None = None
+    eval_errors: list[str] = []
     outer_loop: dict[str, Any] | None = None
     try:
         from orchestrator import check_stage_exit_gate, evaluate_outer_loop
 
-        _, missing_gates = check_stage_exit_gate(root, str(state.get("stage") or "intake"))
+        gate_ready, missing_gates = check_stage_exit_gate(root, str(state.get("stage") or "intake"))
+        from eval_guard import verify_eval
+        if state.get("eval_locked"):
+            eval_ok, eval_errors = verify_eval(root)
         if str(state.get("stage")) in ("experimenting", "paper_writing", "done"):
             outer_loop = evaluate_outer_loop(root)
-    except Exception:
-        pass
+    except Exception as exc:
+        snapshot_errors.append(f"Không kiểm tra được điều kiện chuyển pha: {exc}")
+        gate_ready = None
+
+    artifact_paths = (
+        "literature/references.bib", "literature/gap_analysis.md", "method/proposal.md",
+        "method/math_proofs.md", "method/critic_review.md", "paper/main.tex",
+    )
+    artifacts = {p: {"exists": (root / p).is_file()} for p in artifact_paths}
+    log_experiments = sorted(p.parent.name for p in (root / "experiments").glob("*/run.log") if p.is_file())
 
     return {
         "ts": utc_now_iso(),
@@ -365,6 +469,12 @@ def build_snapshot(root: Path, *, max_events: int = 80) -> dict[str, Any]:
         "debate": _collect_debate_snapshot(root),
         "findings": findings_txt,
         "missing_gates": missing_gates,
+        "gate_ready": gate_ready,
+        "snapshot_errors": snapshot_errors,
+        "eval_integrity": {"ok": eval_ok, "errors": eval_errors},
+        "artifacts": artifacts,
+        "log_experiments": log_experiments,
+        "trajectory_total": len(traj),
         "outer_loop": outer_loop,
     }
 
@@ -375,6 +485,11 @@ def main(argv: list[str] | None = None) -> int:
     sub = parser.add_subparsers(dest="cmd", required=True)
 
     sub.add_parser("hook", help="Read Claude Code hook JSON from stdin (always exits 0)")
+    p_agy = sub.add_parser(
+        "antigravity-hook",
+        help="Read Antigravity hook JSON from stdin and emit valid stdout JSON contract",
+    )
+    p_agy.add_argument("--event", default="", help="Fallback hookEventName if stdin is partial")
 
     p_emit = sub.add_parser("emit", help="Manually emit a live fleet event")
     p_emit.add_argument("--agent", required=True)
@@ -399,6 +514,18 @@ def main(argv: list[str] | None = None) -> int:
         except Exception:
             # Never block Claude Code even if hook payload is unexpected
             pass
+        return 0
+
+    if args.cmd == "antigravity-hook":
+        resp: dict[str, Any] = {"decision": "allow"} if args.event == "PreToolUse" else {}
+        try:
+            raw = sys.stdin.read().strip()
+            payload = json.loads(raw) if raw else {}
+            if isinstance(payload, dict):
+                _, resp = process_antigravity_hook(root, payload, default_event=args.event)
+        except Exception:
+            pass
+        print(json.dumps(resp))
         return 0
 
     if args.cmd == "emit":
