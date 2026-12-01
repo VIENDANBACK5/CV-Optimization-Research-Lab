@@ -9,7 +9,9 @@ via prompt export, Claude Code CLI, Codex CLI, or custom runner commands.
 from __future__ import annotations
 
 import argparse
+import html
 import json
+import os
 import shlex
 import subprocess
 import sys
@@ -20,6 +22,7 @@ from _common import atomic_write_text, find_repo_root, read_jsonl, utc_now_iso
 from eval_guard import verify_eval
 from lit_fetch import existing_bib_keys
 from paper_audit import audit_paper
+from skill_bridge import route_for_stage
 from state import STAGE_ORDER, load_state, update_state
 
 STAGE_ROLE_MAP: dict[str, str] = {
@@ -272,15 +275,121 @@ def build_stage_prompt(root: Path, stage: str, *, backend: str = "prompt") -> st
     )
     ok, missing = check_stage_exit_gate(root, stage)
     missing_txt = "; ".join(missing) if missing else "Ready to advance."
+    routed = route_for_stage(root, stage)
+    skill_lines: list[str] = []
+    for item in routed[:4]:
+        skill_lines.append(f"  - `{item['id']}` ({item['source']}): `{item['skill_md']}`")
+        for ref in item.get("recommended_refs", [])[:2]:
+            skill_lines.append(f"      ref: `{ref}`")
+    skills_block = "\n".join(skill_lines) if skill_lines else "  - (run `python bin/skill_bridge.py route`)"
     return (
         f"[cv-opt-research-lab | stage={stage} | role={role}]\n"
         f"{role_hint}\n"
         f"Read `research_state.json` and `findings.md` first.\n"
         f"Topic: {state.get('topic') or '(unset)'} | Metric: {state.get('target_metric') or '(unset)'} "
         f"({state.get('direction')}) | Baseline: {state.get('baseline_value')} | Best: {state.get('best_value')}.\n"
+        f"Recommended skills & Orchestra references for stage `{stage}`:\n{skills_block}\n"
         f"Current exit-gate status: {missing_txt}\n"
         f"Complete the artifacts for stage `{stage}` and verify with `python bin/orchestrator.py status`."
     )
+
+
+def generate_progress_html(root: Path, *, out_path: Path | None = None) -> Path:
+    """Render a self-contained HTML progress presentation in to_human/ (0-autoresearch-skill style)."""
+    state = load_state(root)
+    traj = read_jsonl(root / "experiments" / "trajectory.jsonl")
+    findings_raw = ""
+    if (root / "findings.md").is_file():
+        findings_raw = (root / "findings.md").read_text(encoding="utf-8", errors="replace")
+
+    base_v = state.get("baseline_value")
+    best_v = state.get("best_value")
+    delta_s = "n/a"
+    if isinstance(base_v, (int, float)) and isinstance(best_v, (int, float)):
+        diff = float(best_v) - float(base_v)
+        delta_s = f"{diff:+.4g}"
+
+    rows_html: list[str] = []
+    for r in traj:
+        dec = str(r.get("decision") or "?")
+        badge_cls = "badge-supported" if dec == "KEEP" else "badge-refuted"
+        std_v = r.get("metric_std")
+        val_txt = f"{r.get('metric_value')}" + (f" ± {std_v}" if isinstance(std_v, (int, float)) else "")
+        rows_html.append(
+            "<tr>"
+            f"<td>{html.escape(str(r.get('experiment', '')))}</td>"
+            f"<td>{html.escape(str(r.get('hypothesis', '')))}</td>"
+            f"<td>{html.escape(val_txt)}</td>"
+            f"<td>{html.escape(str(r.get('wall_sec', '')))}s</td>"
+            f"<td><span class=\"badge {badge_cls}\">{html.escape(dec)}</span></td>"
+            "</tr>"
+        )
+    if not rows_html:
+        rows_html.append("<tr><td colspan=\"5\">No experiments recorded yet.</td></tr>")
+
+    fig_blocks: list[str] = []
+    fig_dir = root / "paper" / "figures"
+    if fig_dir.is_dir():
+        for png in sorted(fig_dir.glob("*.png")):
+            rel = os.path.relpath(png, (out_path or (root / "to_human" / "progress_report.html")).parent).replace("\\", "/")
+            fig_blocks.append(
+                f"<div class=\"chart-container\"><h3>{html.escape(png.stem)}</h3>"
+                f"<img src=\"{html.escape(rel)}\" style=\"max-width:100%;border-radius:6px;background:#fff;padding:6px;\"/></div>"
+            )
+
+    doc_html = f"""<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>{html.escape(str(state.get('project_name') or 'Research Progress'))}</title>
+<style>
+*{{margin:0;padding:0;box-sizing:border-box}}
+body{{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',system-ui,sans-serif;background:#0d1117;color:#e6edf3;line-height:1.6;padding:2rem;max-width:1080px;margin:0 auto}}
+header{{text-align:center;padding:2rem 0 1.5rem;border-bottom:1px solid #21262d;margin-bottom:2rem}}
+h1{{font-size:2rem;color:#f0f6fc}} .subtitle{{color:#8b949e;margin:.5rem 0}}
+.meta span{{display:inline-block;margin:.2rem .4rem;padding:.15rem .6rem;background:#161b22;border:1px solid #21262d;border-radius:12px;font-size:.85rem;color:#8b949e}}
+.result-grid{{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:1rem;margin-bottom:2rem}}
+.stat-card{{background:#161b22;border:1px solid #21262d;border-radius:8px;padding:1.1rem;text-align:center}}
+.stat-card .value{{font-size:1.75rem;font-weight:700;color:#58a6ff}}
+.stat-card.positive .value{{color:#3fb950}}
+.stat-card .label{{font-size:.78rem;color:#8b949e;text-transform:uppercase}}
+section{{margin-bottom:2.2rem}} h2{{font-size:1.3rem;margin-bottom:.8rem;padding-bottom:.4rem;border-bottom:1px solid #21262d}}
+.card,.chart-container{{background:#161b22;border:1px solid #21262d;border-radius:8px;padding:1.2rem;margin-bottom:1rem}}
+pre{{white-space:pre-wrap;font-family:ui-monospace,monospace;font-size:.88rem;color:#c9d1d9}}
+table{{width:100%;border-collapse:collapse}} th,td{{text-align:left;padding:.55rem .8rem;border-bottom:1px solid #21262d;font-size:.9rem}}
+th{{color:#8b949e;font-size:.78rem;text-transform:uppercase}}
+.badge{{padding:.15rem .5rem;border-radius:10px;font-size:.75rem;font-weight:600}}
+.badge-supported{{background:#0d2818;color:#3fb950;border:1px solid #1b4332}}
+.badge-refuted{{background:#2d1215;color:#f85149;border:1px solid #4a1c20}}
+</style>
+</head>
+<body>
+<header>
+  <h1>{html.escape(str(state.get('project_name') or 'cv-opt-research-lab'))}</h1>
+  <p class="subtitle">{html.escape(str(state.get('topic') or 'CV & Optimization Research Pipeline'))}</p>
+  <p class="meta">
+    <span>Stage: {html.escape(str(state.get('stage')))}</span>
+    <span>Metric: {html.escape(str(state.get('target_metric') or 'unset'))}</span>
+    <span>Runs: {len(traj)}</span>
+    <span>Updated: {html.escape(utc_now_iso())}</span>
+  </p>
+</header>
+<section><div class="result-grid">
+  <div class="stat-card positive"><div class="value">{html.escape(str(best_v if best_v is not None else 'n/a'))}</div><div class="label">Best ({html.escape(str(state.get('best_experiment') or '-'))})</div></div>
+  <div class="stat-card"><div class="value">{html.escape(str(base_v if base_v is not None else 'n/a'))}</div><div class="label">Baseline</div></div>
+  <div class="stat-card positive"><div class="value">{html.escape(delta_s)}</div><div class="label">Delta vs Baseline</div></div>
+  <div class="stat-card"><div class="value">{html.escape(str(state.get('gate_decision')))}</div><div class="label">Critic Gate</div></div>
+</div></section>
+<section><h2>Experiments</h2>
+<div class="card"><table><thead><tr><th>Experiment</th><th>Hypothesis</th><th>Metric</th><th>Wall</th><th>Decision</th></tr></thead>
+<tbody>{''.join(rows_html)}</tbody></table></div></section>
+{('<section><h2>Figures</h2>' + ''.join(fig_blocks) + '</section>') if fig_blocks else ''}
+<section><h2>Findings Memory (findings.md)</h2><div class="card"><pre>{html.escape(findings_raw)}</pre></div></section>
+</body></html>
+"""
+    target = out_path or (root / "to_human" / "progress_report.html")
+    atomic_write_text(target, doc_html)
+    return target
 
 
 def _dispatch_backend(
@@ -417,6 +526,9 @@ def main(argv: list[str] | None = None) -> int:
     p_loop.add_argument("--max-retries", type=int, default=2)
     p_loop.add_argument("--require-multiseed", action="store_true")
 
+    p_rep = sub.add_parser("report-html", help="Generate HTML progress presentation in to_human/")
+    p_rep.add_argument("--out", type=Path, default=None)
+
     args = parser.parse_args(argv)
     root = (args.root or find_repo_root()).resolve()
 
@@ -479,6 +591,12 @@ def main(argv: list[str] | None = None) -> int:
             max_retries=args.max_retries,
             require_multiseed=args.require_multiseed,
         )
+
+    if args.cmd == "report-html":
+        out = (args.out if args.out.is_absolute() else (root / args.out)) if args.out else None
+        report_p = generate_progress_html(root, out_path=out)
+        print(f"orchestrator: generated HTML progress report -> {report_p}")
+        return 0
 
     return 1
 

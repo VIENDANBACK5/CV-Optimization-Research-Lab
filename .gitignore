@@ -33,6 +33,7 @@ experiments/*/*.png
 # Harness runtime locks, worktrees & local settings
 .locks/
 .worktrees/
+.agents/skill_catalog.md
 literature/extracted/
 .claude/settings.local.json
 .env

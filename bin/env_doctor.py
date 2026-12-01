@@ -11,6 +11,7 @@ import sys
 
 from _common import find_repo_root, git_info
 from eval_guard import verify_eval
+from skill_bridge import discover_skills
 from state import load_state
 
 
@@ -117,6 +118,10 @@ def main() -> int:
         warns += 1
     else:
         print(f"  [OK] Claude & Codex roles in sync ({len(claude_roles)} role(s))")
+
+    catalog = discover_skills(root)
+    global_cnt = sum(1 for v in catalog.values() if str(v.get("source", "")).startswith("global"))
+    print(f"  [OK] skill_bridge catalog: {len(catalog)} total skill(s) ({global_cnt} external/Orchestra detected)")
 
     print(f"Summary: {errs} error(s), {warns} warning(s)")
     return 1 if errs else 0

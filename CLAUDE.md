@@ -12,8 +12,9 @@
    - Mọi thực nghiệm phải chạy qua `python bin/exp_runner.py --name <exp> ... -- <cmd>`.
    - CẤM chạy tối ưu nếu chưa có baseline: dùng `--baseline` trước, sau đó luôn kèm `--require-baseline --fair-budget` (và `--seeds 0,1,2` trước khi chốt viết paper).
    - Dùng `python bin/git_lab.py spawn <exp>` để tách worktree song song, `land` nhánh thắng và `prune` nhánh thua.
-3. **Điều phối State Machine & Kỷ luật Git:**
+3. **Điều phối State Machine, Skill Bridge & Kỷ luật Git:**
    - Kiểm tra/chuyển pha qua `python bin/orchestrator.py status` và `python bin/orchestrator.py advance` (hoặc `loop`).
+   - Tận dụng kho skill Orchestra-Research / autoresearch / ARA: chạy `python bin/skill_bridge.py route <stage|topic>` hoặc xem `.agents/skill_catalog.md`; cài template LaTeX hội nghị bằng `python bin/skill_bridge.py use-template <venue>`.
    - Mọi helper nằm trong `bin/*.py` (Python thuần stdlib cho core harness, optional `pymupdf`/`matplotlib` cho PDF & vẽ hình).
    - Commit giả thuyết/protocol (`method/proposal.md`, code) **TRƯỚC** khi chạy thực nghiệm; không commit weights/datasets/checkpoints (`.gitignore` đã chặn).
    - Đọc `research_state.json`, `findings.md`, và tra `python bin/meta_learn.py query "<topic>"` ở đầu phiên mới hoặc sau compaction.

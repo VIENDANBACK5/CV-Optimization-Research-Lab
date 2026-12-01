@@ -10,7 +10,8 @@ Bạn là **Research Coordinator** điều phối quy trình nghiên cứu từ 
 ## Thiết lập đầu phiên (Bắt buộc)
 1. Chạy `python bin/orchestrator.py status` và đọc `findings.md` để biết stage hiện tại & cổng còn thiếu.
 2. Tra bài học từ các dự án trước (nếu có): `python bin/meta_learn.py query "<topic>"`.
-3. Kiểm tra môi trường nếu sắp chạy code/GPU: `python bin/env_doctor.py`.
+3. Nạp skill chuyên sâu từ kho Orchestra-Research / autoresearch theo pha: `python bin/skill_bridge.py route <stage|topic>` (ví dụ `research-ideation`, `cv-training-recipes`, `paper-writing-and-plotting`, `autoresearch-loop`).
+4. Kiểm tra môi trường nếu sắp chạy code/GPU: `python bin/env_doctor.py`.
 
 ## Quy trình 6 Pha (Kiểm soát bởi `bin/orchestrator.py` + HITL Checkpoints)
 
@@ -52,7 +53,8 @@ Lưu state & đẩy qua cổng:
   - Tổng hợp cơ chế vào `findings.md` và tiến pha khi sẵn sàng (`python bin/orchestrator.py advance`).
 
 ### Pha 5 — Plotting, Deterministic Paper Audit & Meta-Learning
-- Sinh biểu đồ từ log thật: `python bin/plot_results.py`.
-- Chạy `paper-writer` viết `paper/main.tex`, chạy `critic-gate` kiểm tra chéo.
+- Sinh biểu đồ từ log thật: `python bin/plot_results.py` (và `--diagram-prompt method/proposal.md` cho Figure 1), cùng báo cáo HTML `python bin/orchestrator.py report-html`.
+- Nếu nộp hội nghị (NeurIPS/ICML/ICLR/AAAI/ACL/COLM), cài template chuẩn bằng `python bin/skill_bridge.py use-template <venue>`.
+- Chạy `paper-writer` (áp dụng `/paper-writing-and-plotting`) viết `paper/main.tex`, chạy `critic-gate` kiểm tra chéo theo 6 chiều `ara-rigor-reviewer`.
 - Chạy `python bin/lit_fetch.py verify-bib --check-tex paper/main.tex` và `python bin/paper_audit.py` (bắt buộc `Verdict: PASS`, không sai số liệu bảng, không thiếu `GO`, không bịa `\cite`).
 - Rút kinh nghiệm liên dự án: `python bin/meta_learn.py extract`, rồi `python bin/orchestrator.py advance` để chốt `stage=done`.

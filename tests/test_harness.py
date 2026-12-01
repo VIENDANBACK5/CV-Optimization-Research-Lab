@@ -25,6 +25,7 @@ import orchestrator   # noqa: E402
 import paper_audit    # noqa: E402
 import pdf_extract    # noqa: E402
 import plot_results   # noqa: E402
+import skill_bridge   # noqa: E402
 import state          # noqa: E402
 import sync_agents    # noqa: E402
 from src import sanity as cv_sanity  # noqa: E402
@@ -358,6 +359,35 @@ class TestSyncSanityAndBenchmark(TempWorkspaceMixin, unittest.TestCase):
     def test_end_to_end_harness_benchmark(self) -> None:
         report = bench_harness.run_benchmark()
         self.assertTrue(report["passed"], msg=json.dumps(report, indent=2))
+
+    def test_skill_bridge_routing_template_and_diagram_report(self) -> None:
+        ws = self.make_workspace()
+        fake_global = ws / "mock_global_skills"
+        mpw = fake_global / "ml-paper-writing"
+        (mpw / "references").mkdir(parents=True, exist_ok=True)
+        (mpw / "templates" / "neurips2025").mkdir(parents=True, exist_ok=True)
+        (mpw / "SKILL.md").write_text("---\nname: ml-paper-writing\ndescription: Write ML papers\n---\nBody\n", encoding="utf-8")
+        (mpw / "references" / "writing-guide.md").write_text("# Writing Guide\n", encoding="utf-8")
+        (mpw / "templates" / "neurips2025" / "neurips.sty").write_text("% sty\n", encoding="utf-8")
+        (mpw / "templates" / "neurips2025" / "main.tex").write_text("\\documentclass{article}\n", encoding="utf-8")
+
+        routed = skill_bridge.route_for_stage(ws, "paper_writing", extra_dirs=[fake_global])
+        self.assertTrue(any(r["id"] == "ml-paper-writing" for r in routed))
+        res = skill_bridge.install_conference_template(ws, "neurips2025", extra_dirs=[fake_global])
+        self.assertEqual(res["venue"], "neurips2025")
+        self.assertTrue((ws / "paper" / "neurips.sty").is_file())
+
+        cat_file = skill_bridge.write_catalog_index(ws, extra_dirs=[fake_global])
+        self.assertTrue(cat_file.is_file())
+
+        (ws / "method" / "proposal.md").write_text("## Method\n- Encoder block\n- Bounded IoU Loss\n", encoding="utf-8")
+        diag_p = plot_results.build_diagram_prompt(ws, ws / "method" / "proposal.md", style="B")
+        self.assertTrue(diag_p.is_file())
+        self.assertIn("MODERN MINIMAL", diag_p.read_text(encoding="utf-8"))
+
+        html_p = orchestrator.generate_progress_html(ws)
+        self.assertTrue(html_p.is_file())
+        self.assertIn("cv-opt-research-lab", html_p.read_text(encoding="utf-8"))
 
 
 if __name__ == "__main__":

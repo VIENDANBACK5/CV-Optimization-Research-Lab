@@ -12,6 +12,7 @@
       "Bash(python bin/plot_results.py:*)",
       "Bash(python bin/paper_audit.py:*)",
       "Bash(python bin/meta_learn.py:*)",
+      "Bash(python bin/skill_bridge.py:*)",
       "Bash(python bin/sync_agents.py:*)",
       "Bash(python bin/bench_harness.py:*)",
       "Bash(python -m unittest:*)",

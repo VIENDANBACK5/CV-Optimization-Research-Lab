@@ -114,12 +114,14 @@ def extract_project_lessons(root: Path, *, store_path: Path | None = None) -> in
         if key in seen:
             continue
         seen.add(key)
+        provenance = "ai-executed" if c["kind"] in ("experiment_anomaly", "winning_pattern") else "ai-suggested"
         append_jsonl(
             store,
             {
                 "ts": utc_now_iso(),
                 "project": project,
                 "topic": topic,
+                "provenance": provenance,
                 **c,
             },
         )

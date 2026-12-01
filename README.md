@@ -35,7 +35,8 @@ Kiến trúc kết hợp kỷ luật thực chiến từ:
 | `bin/plot_results.py` | Vẽ biểu đồ `trajectory`, `ablation` (± std), `pareto` vào `paper/figures/` kèm `manifest.json` truy vết dữ liệu. |
 | `bin/paper_audit.py` | Kiểm định bắt buộc: placeholder, BibTeX + ngữ cảnh, figure integrity/manifest, **`gate_decision == GO`**, **đối chiếu số liệu trong bảng LaTeX với `metrics.json`/`trajectory.jsonl`**, compile `pdflatex`/`tectonic` (`--compile`), xuất prompt kiểm tra VLM (`--emit-vlm-prompt`). |
 | `bin/meta_learn.py` | **Cross-run Meta-Learning**: trích xuất lỗi/bài học thành công vào `meta/playbooks.jsonl` (`extract`, `query`) và tổng hợp skill mới (`synthesize-skill`). |
-| `bin/sync_agents.py` | Đồng bộ song phương `.claude/skills/` → `.agents/skills/` và `.claude/agents/` → `.agents/roles/` (không dùng symlink). |
+| `bin/skill_bridge.py` | **Orchestra / Autoresearch Bridge**: khám phá ~99 skill toàn cục (`catalog`, `search`, `route`, `show`), cài template LaTeX hội nghị (`use-template`), và export chọn lọc sang `~/.claude/skills` / `~/.codex/skills` (`export-to-cli`). |
+| `bin/sync_agents.py` | Đồng bộ song phương `.claude/skills/` → `.agents/skills/` (7 skills cốt lõi) và `.claude/agents/` → `.agents/roles/` (6 roles chuẩn Orchestra + ARA). |
 | `bin/bench_harness.py` | Bộ benchmark end-to-end giả lập toàn bộ pipeline (NO-GO, tampered eval, NaN, budget cheat, ungrounded table, multi-seed, pivot, recovery) để tự kiểm chứng harness. |
 | `src/sanity.py` | Thư viện Python cho `/cv-sanity-check`: seed, kiểm tra bbox, gradient flow, AMP FP16, 1-batch overfit, đo Params/latency. |
 
@@ -49,22 +50,30 @@ python bin/env_doctor.py
 python -m unittest discover -s tests -v
 python bin/bench_harness.py
 
-# 2. Xem trạng thái & điều phối pipeline
+# 2. Xem trạng thái, route Orchestra skill & điều phối pipeline
 python bin/orchestrator.py status
+python bin/skill_bridge.py route experimenting
 python bin/orchestrator.py advance
 
-# 3. Tra cứu & xác minh BibTeX + trích PDF
+# 3. (Tuỳ chọn) Cài bộ skill cốt lõi của Orchestra/autoresearch trực tiếp vào Claude CLI / Codex CLI toàn cục
+python bin/skill_bridge.py export-to-cli --target claude --pack core-research
+python bin/skill_bridge.py export-to-cli --target codex --pack core-research
+
+# 4. Tra cứu & xác minh BibTeX + trích PDF
 python bin/lit_fetch.py arxiv "vision transformer optimization" --limit 5 --append-bib literature/references.bib
 python bin/lit_fetch.py verify-bib --check-tex paper/main.tex
 python bin/pdf_extract.py literature/seed_paper.pdf
 
-# 4. Khóa eval, chạy baseline & multi-seed experiment trên GPU
+# 5. Khóa eval, chạy baseline & multi-seed experiment trên GPU
 python bin/eval_guard.py lock src/eval.py
 python bin/exp_runner.py --name baseline --baseline --metric-key val_map -- python experiments/baseline/train.py
 python bin/exp_runner.py --name h1 --require-baseline --fair-budget --seeds 0,1,2 --hypothesis "H1" --metric-key val_map -- python experiments/h1/train.py
 
-# 5. Vẽ biểu đồ, kiểm định paper & rút kinh nghiệm liên phiên
+# 6. Vẽ biểu đồ, báo cáo HTML, cài template hội nghị, kiểm định paper & meta-learning
 python bin/plot_results.py
+python bin/plot_results.py --diagram-prompt method/proposal.md --style B
+python bin/orchestrator.py report-html
+python bin/skill_bridge.py use-template neurips2025
 python bin/paper_audit.py
 python bin/meta_learn.py extract
 ```
