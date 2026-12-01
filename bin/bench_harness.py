@@ -276,6 +276,33 @@ def run_benchmark() -> dict[str, Any]:
         codex_learned = ws / ".agents" / "skills" / "learned-cv-safety" / "SKILL.md"
         check("meta_learning_and_codex_sync", added >= 2 and sk_path.is_file() and codex_learned.is_file())
 
+        # 11. Multi-round cross-agent adversarial debate (NO-GO -> Rebuttal -> GO)
+        critic_script = (
+            "import pathlib; "
+            "r={round}; out=pathlib.Path(r'{out_file}'); "
+            "out.write_text(('D1:4 D2:2\\n- [critical] Missing eps\\nVERDICT: NO-GO\\n') if r==1 else ('D1:4.5 D2:4.5\\nFixed eps.\\nVERDICT: GO\\n'))"
+        )
+        proposer_script = (
+            "import pathlib; "
+            "out=pathlib.Path(r'{out_file}'); "
+            "out.write_text('Added eps=1e-6 to denominator in proposal.md.\\n')"
+        )
+        deb_res = orchestrator.run_debate(
+            ws,
+            target="method",
+            rounds=3,
+            proposer_cmd=f'"{sys.executable}" -c "{proposer_script}"',
+            critic_cmd=f'"{sys.executable}" -c "{critic_script}"',
+        )
+        check(
+            "multi_round_adversarial_debate",
+            deb_res["verdict"] == "GO"
+            and deb_res["rounds_executed"] == 2
+            and (ws / "method" / "critic_review.md").is_file()
+            and state.load_state(ws)["gate_decision"] == "GO",
+            detail=f"rounds={deb_res.get('rounds_executed')}, verdict={deb_res.get('verdict')}",
+        )
+
     finally:
         shutil.rmtree(ws, ignore_errors=True)
 

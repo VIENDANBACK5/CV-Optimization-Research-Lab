@@ -389,6 +389,55 @@ class TestSyncSanityAndBenchmark(TempWorkspaceMixin, unittest.TestCase):
         self.assertTrue(html_p.is_file())
         self.assertIn("cv-opt-research-lab", html_p.read_text(encoding="utf-8"))
 
+    def test_multi_round_debate_nogo_rebuttal_go_and_max_rounds_fail(self) -> None:
+        ws = self.make_workspace()
+        (ws / "literature" / "gap_analysis.md").write_text("## Gap G1\nUnbounded gradient.\n", encoding="utf-8")
+        (ws / "method" / "proposal.md").write_text("## Hypothesis\nSmooth loss.\n", encoding="utf-8")
+        (ws / "method" / "math_proofs.md").write_text("Proof sketch.\n", encoding="utf-8")
+
+        # Prompt-only mode should emit round_1_critic_prompt.md and pause cleanly
+        paused = orchestrator.run_debate(
+            ws, target="method", rounds=2, proposer_backend="prompt", critic_backend="prompt"
+        )
+        self.assertEqual(paused["status"], "paused_for_human_or_cli")
+        self.assertTrue((ws / paused["prompt_file"]).is_file())
+
+        # Persistent NO-GO hits max rounds and routes critic_gate -> method
+        always_nogo = "import pathlib; pathlib.Path(r'{out_file}').write_text('D1:2 D2:2\\nVERDICT: NO-GO\\n')"
+        rebut = "import pathlib; pathlib.Path(r'{out_file}').write_text('Tried to fix.\\n')"
+        res_fail = orchestrator.run_debate(
+            ws,
+            target="method",
+            rounds=2,
+            proposer_cmd=f'"{sys.executable}" -c "{rebut}"',
+            critic_cmd=f'"{sys.executable}" -c "{always_nogo}"',
+        )
+        self.assertEqual(res_fail["verdict"], "NO-GO")
+        self.assertEqual(res_fail["rounds_executed"], 2)
+        self.assertEqual(state.load_state(ws)["gate_decision"], "NO-GO")
+
+        state.update_state(ws, {"stage": "critic_gate"})
+        ok, new_st, _ = orchestrator.advance_stage(ws)
+        self.assertTrue(ok)
+        self.assertEqual(new_st, "method")
+
+        # Round 1 NO-GO -> Rebuttal -> Round 2 GO stops early (2/3 rounds)
+        converge_critic = (
+            "import pathlib; r={round}; "
+            "pathlib.Path(r'{out_file}').write_text('D1:3\\nVERDICT: NO-GO\\n' if r==1 else 'D1:4.5 D2:4.2\\nVERDICT: GO\\n')"
+        )
+        res_go = orchestrator.run_debate(
+            ws,
+            target="paper",
+            rounds=3,
+            proposer_cmd=f'"{sys.executable}" -c "{rebut}"',
+            critic_cmd=f'"{sys.executable}" -c "{converge_critic}"',
+        )
+        self.assertEqual(res_go["verdict"], "GO")
+        self.assertEqual(res_go["rounds_executed"], 2)
+        self.assertTrue((ws / "paper" / "critic_review.md").is_file())
+        self.assertEqual(state.load_state(ws)["gate_decision"], "GO")
+
 
 if __name__ == "__main__":
     unittest.main()

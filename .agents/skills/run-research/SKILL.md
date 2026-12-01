@@ -30,9 +30,11 @@ Lưu state & đẩy qua cổng:
 - Tiến pha: `python bin/orchestrator.py advance` (từ `lit_review` → `gap_analysis`).
 - **HITL Checkpoint #1 (Dừng hỏi người dùng):** Tóm tắt ngắn gọn `literature/survey.md` + các gap trong `literature/gap_analysis.md`, hỏi người dùng chốt chọn Gap nào (`G1`, `G2`...) trước khi chuyển sang `method`.
 
-### Pha 2 — Method Design & Critic Gate (GO/NO-GO)
+### Pha 2 — Method Design & Critic Gate (GO/NO-GO + Adversarial Debate)
 - Chạy `method-theorist` viết `method/proposal.md` + `method/math_proofs.md`, rồi `python bin/orchestrator.py advance`.
-- Chạy `critic-gate` (hoặc `/codex-handoff` để **Codex CLI** phản biện theo `.agents/roles/critic-gate.md`).
+- Chạy phản biện đối kháng đa vòng (Claude thiết kế ↔ Codex phản biện chéo, tự dừng sớm khi `GO`):
+  `python bin/orchestrator.py debate --target method --rounds 2 --proposer-backend claude --critic-backend codex`
+  *(hoặc chạy 1 lượt `critic-gate` / `/codex-handoff` để tiết kiệm tối đa quota).*
 - Nếu `VERDICT: NO-GO` → `python bin/state.py gate NO-GO` rồi `python bin/orchestrator.py advance` (tự động trả về `method`).
 - Nếu `VERDICT: GO` → `python bin/state.py gate GO`, duyệt **HITL Checkpoint #2**, rồi `python bin/orchestrator.py advance` (sang `baseline`).
 

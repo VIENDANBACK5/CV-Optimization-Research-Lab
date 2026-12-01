@@ -12,6 +12,7 @@ import argparse
 import html
 import json
 import os
+import re
 import shlex
 import subprocess
 import sys
@@ -392,6 +393,16 @@ th{{color:#8b949e;font-size:.78rem;text-transform:uppercase}}
     return target
 
 
+def _split_cmd(cmd_str: str) -> list[str]:
+    parts = shlex.split(cmd_str, posix=(os.name != "nt"))
+    if os.name == "nt":
+        return [
+            p[1:-1] if len(p) >= 2 and p[0] == p[-1] and p[0] in ('"', "'") else p
+            for p in parts
+        ]
+    return parts
+
+
 def _dispatch_backend(
     root: Path,
     stage: str,
@@ -399,27 +410,351 @@ def _dispatch_backend(
     *,
     backend: str,
     runner_cmd: str | None,
-) -> int:
-    prompt_file = root / ".locks" / "next_prompt.md"
-    atomic_write_text(prompt_file, prompt + "\n")
+    prompt_file: Path | None = None,
+    role: str = "",
+    round_num: int = 0,
+    out_file: Path | None = None,
+    capture_output: bool = False,
+) -> tuple[int, str]:
+    pf = prompt_file or (root / ".locks" / "next_prompt.md")
+    atomic_write_text(pf, prompt + "\n")
 
     if runner_cmd:
-        cmd = [part.replace("{stage}", stage).replace("{prompt_file}", str(prompt_file)) for part in shlex.split(runner_cmd)]
-        proc = subprocess.run(cmd, cwd=str(root), text=True)
-        return proc.returncode
+        cmd = [
+            part.replace("{stage}", stage)
+            .replace("{prompt_file}", str(pf))
+            .replace("{role}", role)
+            .replace("{round}", str(round_num))
+            .replace("{out_file}", str(out_file) if out_file else "")
+            for part in _split_cmd(runner_cmd)
+        ]
+        proc = subprocess.run(
+            cmd,
+            cwd=str(root),
+            stdout=subprocess.PIPE if capture_output else None,
+            stderr=subprocess.STDOUT if capture_output else None,
+            text=True,
+        )
+        out = proc.stdout or ""
+        if capture_output and out:
+            print(out, end="" if out.endswith("\n") else "\n")
+        return proc.returncode, out
 
     if backend == "prompt":
-        print(f"orchestrator: wrote prompt to {prompt_file.relative_to(root)}")
+        print(f"orchestrator: wrote prompt to {pf.relative_to(root)}")
         print(prompt)
-        return 0
+        return 0, ""
     if backend == "claude":
-        proc = subprocess.run(["claude", "-p", prompt], cwd=str(root), text=True)
-        return proc.returncode
+        proc = subprocess.run(
+            ["claude", "-p", prompt],
+            cwd=str(root),
+            stdout=subprocess.PIPE if capture_output else None,
+            stderr=subprocess.STDOUT if capture_output else None,
+            text=True,
+        )
+        out = proc.stdout or ""
+        if capture_output and out:
+            print(out, end="" if out.endswith("\n") else "\n")
+        return proc.returncode, out
     if backend == "codex":
-        proc = subprocess.run(["codex", "exec", prompt], cwd=str(root), text=True)
-        return proc.returncode
+        proc = subprocess.run(
+            ["codex", "exec", prompt],
+            cwd=str(root),
+            stdout=subprocess.PIPE if capture_output else None,
+            stderr=subprocess.STDOUT if capture_output else None,
+            text=True,
+        )
+        out = proc.stdout or ""
+        if capture_output and out:
+            print(out, end="" if out.endswith("\n") else "\n")
+        return proc.returncode, out
 
     raise ValueError(f"Unsupported backend: {backend}")
+
+
+DEBATE_TARGETS: dict[str, dict[str, Any]] = {
+    "method": {
+        "stage": "critic_gate",
+        "proposer_role": "method-theorist",
+        "critic_role": "critic-gate",
+        "input_files": ["literature/gap_analysis.md", "method/proposal.md", "method/math_proofs.md"],
+        "review_out": "method/critic_review.md",
+        "debate_dir": "method/debate",
+    },
+    "paper": {
+        "stage": "paper_writing",
+        "proposer_role": "paper-writer",
+        "critic_role": "critic-gate",
+        "input_files": ["paper/main.tex", "experiments/trajectory.jsonl", "findings.md"],
+        "review_out": "paper/critic_review.md",
+        "debate_dir": "paper/debate",
+    },
+    "gap": {
+        "stage": "gap_analysis",
+        "proposer_role": "paper-analyst",
+        "critic_role": "critic-gate",
+        "input_files": ["literature/survey.md", "literature/gap_analysis.md"],
+        "review_out": "literature/gap_critic_review.md",
+        "debate_dir": "literature/debate",
+    },
+}
+
+VERDICT_LINE_RE = re.compile(r"^\s*(?:[-*]\s*)?(?:\*\*)?VERDICT:\s*(NO-GO|GO)\b", re.IGNORECASE | re.MULTILINE)
+DIM_SCORE_RE = re.compile(r"\b(D[1-6])\b[^0-9\n]{0,20}([1-5](?:\.\d+)?)\s*(?:/\s*5)?")
+
+
+def extract_debate_verdict(text: str) -> str:
+    """Parse final VERDICT: GO or NO-GO from critic output (checking NO-GO first)."""
+    matches = VERDICT_LINE_RE.findall(text)
+    if matches:
+        return matches[-1].upper()
+    # Fallback scan for explicit NO-GO / GO token at end
+    tail = text.strip().splitlines()[-3:] if text.strip() else []
+    tail_txt = "\n".join(tail).upper()
+    if "NO-GO" in tail_txt:
+        return "NO-GO"
+    if re.search(r"\bGO\b", tail_txt):
+        return "GO"
+    return "NO-GO"
+
+
+def extract_dimension_scores(text: str) -> dict[str, float]:
+    scores: dict[str, float] = {}
+    for dim, val in DIM_SCORE_RE.findall(text):
+        try:
+            f = float(val)
+            if 1.0 <= f <= 5.0:
+                scores[dim] = f
+        except ValueError:
+            pass
+    return scores
+
+
+def _role_spec_hint(root: Path, role: str, backend: str) -> str:
+    p = (root / ".claude" / "agents" / f"{role}.md") if backend == "claude" else (root / ".agents" / "roles" / f"{role}.md")
+    return p.relative_to(root).as_posix() if p.is_file() else f".claude/agents/{role}.md"
+
+
+def run_debate(
+    root: Path,
+    *,
+    target: str = "method",
+    rounds: int = 2,
+    proposer_backend: str = "claude",
+    critic_backend: str = "codex",
+    proposer_cmd: str | None = None,
+    critic_cmd: str | None = None,
+) -> dict[str, Any]:
+    """Run multi-round cross-agent adversarial debate (Critic <-> Proposer) until GO or max rounds."""
+    if target not in DEBATE_TARGETS:
+        raise ValueError(f"Unsupported debate target: {target}")
+    if rounds < 1:
+        raise ValueError("rounds must be >= 1")
+
+    spec = DEBATE_TARGETS[target]
+    debate_dir = root / spec["debate_dir"]
+    debate_dir.mkdir(parents=True, exist_ok=True)
+    review_out = root / spec["review_out"]
+    proposer_role = spec["proposer_role"]
+    critic_role = spec["critic_role"]
+    files_txt = ", ".join(f"`{f}`" for f in spec["input_files"])
+    state = load_state(root)
+
+    history: list[dict[str, Any]] = []
+    final_verdict = "NO-GO"
+    final_critic_text = ""
+
+    for rnd in range(1, rounds + 1):
+        c_file = debate_dir / f"round_{rnd}_critic.md"
+        c_prompt_file = debate_dir / f"round_{rnd}_critic_prompt.md"
+        prev_rebuttal = debate_dir / f"round_{rnd - 1}_rebuttal.md"
+        prev_hint = (
+            f"Read previous rebuttal `{prev_rebuttal.relative_to(root).as_posix()}` first.\n"
+            if rnd > 1 and prev_rebuttal.is_file()
+            else ""
+        )
+        c_prompt = (
+            f"[DEBATE ROUND {rnd}/{rounds} — CRITIC TURN | target={target} | role={critic_role}]\n"
+            f"Follow `{_role_spec_hint(root, critic_role, critic_backend)}`.\n"
+            f"Topic: {state.get('topic') or '(unset)'} | Metric: {state.get('target_metric') or '(unset)'}.\n"
+            f"Inspect artifacts: {files_txt}.\n"
+            f"{prev_hint}"
+            f"Score D1–D6 (1–5), cite verbatim `evidence_span` for every critical/major/minor issue, "
+            f"write your review to `{c_file.relative_to(root).as_posix()}`, and end with a final line "
+            f"`VERDICT: GO` or `VERDICT: NO-GO — <actionable fixes>`."
+        )
+
+        # In prompt-only mode without pre-written round file, emit prompt and pause cleanly
+        if critic_backend == "prompt" and not critic_cmd and not c_file.is_file():
+            _dispatch_backend(
+                root,
+                spec["stage"],
+                c_prompt,
+                backend="prompt",
+                runner_cmd=None,
+                prompt_file=c_prompt_file,
+                role=critic_role,
+                round_num=rnd,
+                out_file=c_file,
+            )
+            return {
+                "status": "paused_for_human_or_cli",
+                "verdict": "pending",
+                "round": rnd,
+                "awaiting_file": str(c_file.relative_to(root).as_posix()),
+                "prompt_file": str(c_prompt_file.relative_to(root).as_posix()),
+                "history": history,
+            }
+
+        c_rc, c_stdout = _dispatch_backend(
+            root,
+            spec["stage"],
+            c_prompt,
+            backend=critic_backend,
+            runner_cmd=critic_cmd,
+            prompt_file=c_prompt_file,
+            role=critic_role,
+            round_num=rnd,
+            out_file=c_file,
+            capture_output=True,
+        )
+        if not c_file.is_file() or c_file.stat().st_size == 0:
+            if c_stdout.strip():
+                atomic_write_text(c_file, c_stdout.rstrip() + "\n")
+            else:
+                raise RuntimeError(
+                    f"Critic turn round {rnd} (rc={c_rc}) produced neither {c_file} nor stdout."
+                )
+
+        final_critic_text = c_file.read_text(encoding="utf-8", errors="replace")
+        verdict = extract_debate_verdict(final_critic_text)
+        scores = extract_dimension_scores(final_critic_text)
+        round_rec: dict[str, Any] = {
+            "round": rnd,
+            "critic_backend": "custom" if critic_cmd else critic_backend,
+            "critic_file": str(c_file.relative_to(root).as_posix()),
+            "scores": scores,
+            "verdict": verdict,
+        }
+
+        if verdict == "GO":
+            final_verdict = "GO"
+            history.append(round_rec)
+            break
+
+        if rnd == rounds:
+            final_verdict = "NO-GO"
+            history.append(round_rec)
+            break
+
+        # Proposer rebuttal & revision turn
+        r_file = debate_dir / f"round_{rnd}_rebuttal.md"
+        r_prompt_file = debate_dir / f"round_{rnd}_rebuttal_prompt.md"
+        r_prompt = (
+            f"[DEBATE ROUND {rnd}/{rounds} — PROPOSER REBUTTAL | target={target} | role={proposer_role}]\n"
+            f"Follow `{_role_spec_hint(root, proposer_role, proposer_backend)}`.\n"
+            f"Read critic feedback `{c_file.relative_to(root).as_posix()}`.\n"
+            f"Address every critical and major flaw by updating {files_txt} directly (do not hide assumptions). "
+            f"Summarize your revisions and responses in `{r_file.relative_to(root).as_posix()}`."
+        )
+
+        if proposer_backend == "prompt" and not proposer_cmd and not r_file.is_file():
+            history.append(round_rec)
+            _dispatch_backend(
+                root,
+                spec["stage"],
+                r_prompt,
+                backend="prompt",
+                runner_cmd=None,
+                prompt_file=r_prompt_file,
+                role=proposer_role,
+                round_num=rnd,
+                out_file=r_file,
+            )
+            return {
+                "status": "paused_for_human_or_cli",
+                "verdict": "pending",
+                "round": rnd,
+                "awaiting_file": str(r_file.relative_to(root).as_posix()),
+                "prompt_file": str(r_prompt_file.relative_to(root).as_posix()),
+                "history": history,
+            }
+
+        p_rc, p_stdout = _dispatch_backend(
+            root,
+            spec["stage"],
+            r_prompt,
+            backend=proposer_backend,
+            runner_cmd=proposer_cmd,
+            prompt_file=r_prompt_file,
+            role=proposer_role,
+            round_num=rnd,
+            out_file=r_file,
+            capture_output=True,
+        )
+        if not r_file.is_file() or r_file.stat().st_size == 0:
+            if p_stdout.strip():
+                atomic_write_text(r_file, p_stdout.rstrip() + "\n")
+            else:
+                raise RuntimeError(
+                    f"Proposer rebuttal round {rnd} (rc={p_rc}) produced neither {r_file} nor stdout."
+                )
+
+        round_rec["proposer_backend"] = "custom" if proposer_cmd else proposer_backend
+        round_rec["rebuttal_file"] = str(r_file.relative_to(root).as_posix())
+        history.append(round_rec)
+
+    # Write consolidated critic_review.md preserving final verdict line
+    summary_lines = [
+        f"# Adversarial Debate Review (`target={target}`)",
+        "",
+        f"- **Timestamp (UTC):** `{utc_now_iso()}`",
+        f"- **Pairing:** `{proposer_role}` (`{'custom' if proposer_cmd else proposer_backend}`) <-> `{critic_role}` (`{'custom' if critic_cmd else critic_backend}`)",
+        f"- **Rounds Executed:** {len(history)} / {rounds}",
+        "",
+        "## Round Trajectory",
+        "| Round | Verdict | Scores (D1–D6) | Critic Artifact | Rebuttal Artifact |",
+        "|---|---|---|---|---|",
+    ]
+    for h in history:
+        sc_txt = ", ".join(f"{k}={v:g}" for k, v in sorted(h.get("scores", {}).items())) or "—"
+        summary_lines.append(
+            f"| {h['round']} | {h['verdict']} | {sc_txt} | `{h['critic_file']}` | `{h.get('rebuttal_file', '—')}` |"
+        )
+    summary_lines.extend([
+        "",
+        "## Final Critic Assessment",
+        "",
+        final_critic_text.strip(),
+    ])
+    if not VERDICT_LINE_RE.search(final_critic_text):
+        summary_lines.extend(["", f"VERDICT: {final_verdict}"])
+
+    atomic_write_text(review_out, "\n".join(summary_lines) + "\n")
+
+    if target in ("method", "paper"):
+        update_state(
+            root,
+            {
+                "gate_decision": final_verdict,
+                "notes": f"Debate ({target}) finished in {len(history)} round(s): VERDICT={final_verdict}",
+            },
+        )
+    _append_research_log(
+        root,
+        f"debate:{target}",
+        f"DEBATE_{final_verdict}",
+        str(state.get("active_hypothesis") or ""),
+        f"{len(history)} round(s) ({proposer_backend} vs {critic_backend})",
+    )
+    return {
+        "status": "completed",
+        "target": target,
+        "verdict": final_verdict,
+        "rounds_executed": len(history),
+        "review_file": str(review_out.relative_to(root).as_posix()),
+        "history": history,
+    }
 
 
 def run_loop(
@@ -431,6 +766,8 @@ def run_loop(
     max_steps: int = 12,
     max_retries: int = 2,
     require_multiseed: bool = False,
+    debate_rounds: int = 0,
+    critic_backend: str | None = None,
 ) -> int:
     """Run controlled state-machine transitions with retries, outer-loop pivots, and HITL stops."""
     for step_idx in range(1, max_steps + 1):
@@ -451,6 +788,19 @@ def run_loop(
                     return 0
                 continue
 
+        # Optional multi-round adversarial debate at critic_gate
+        if stage == "critic_gate" and debate_rounds > 0 and not runner_cmd and backend != "prompt":
+            res = run_debate(
+                root,
+                target="method",
+                rounds=debate_rounds,
+                proposer_backend=backend,
+                critic_backend=critic_backend or backend,
+            )
+            if res.get("verdict") == "NO-GO":
+                advance_stage(root, require_multiseed=require_multiseed)
+                continue
+
         # Check if current stage already satisfies its exit gate
         ready, missing = check_stage_exit_gate(root, stage, require_multiseed=require_multiseed)
         if not ready:
@@ -461,7 +811,7 @@ def run_loop(
 
             dispatched_ok = False
             for attempt in range(1, max_retries + 1):
-                rc = _dispatch_backend(root, stage, prompt, backend=backend, runner_cmd=runner_cmd)
+                rc, _ = _dispatch_backend(root, stage, prompt, backend=backend, runner_cmd=runner_cmd)
                 ready_after, missing_after = check_stage_exit_gate(
                     root, stage, require_multiseed=require_multiseed
                 )
@@ -525,6 +875,17 @@ def main(argv: list[str] | None = None) -> int:
     p_loop.add_argument("--max-steps", type=int, default=12)
     p_loop.add_argument("--max-retries", type=int, default=2)
     p_loop.add_argument("--require-multiseed", action="store_true")
+    p_loop.add_argument("--debate-rounds", type=int, default=0, help="Run multi-round debate at critic_gate")
+    p_loop.add_argument("--critic-backend", default=None, choices=["prompt", "claude", "codex"])
+
+    p_deb = sub.add_parser("debate", help="Run multi-round cross-agent adversarial debate (Proposer <-> Critic)")
+    p_deb.add_argument("--target", default="method", choices=["method", "paper", "gap"])
+    p_deb.add_argument("--rounds", type=int, default=2, help="Max debate rounds (stops early on VERDICT: GO)")
+    p_deb.add_argument("--proposer-backend", default="claude", choices=["claude", "codex", "prompt"])
+    p_deb.add_argument("--critic-backend", default="codex", choices=["claude", "codex", "prompt"])
+    p_deb.add_argument("--proposer-cmd", default=None, help="Custom command template for proposer")
+    p_deb.add_argument("--critic-cmd", default=None, help="Custom command template for critic")
+    p_deb.add_argument("--json", action="store_true")
 
     p_rep = sub.add_parser("report-html", help="Generate HTML progress presentation in to_human/")
     p_rep.add_argument("--out", type=Path, default=None)
@@ -590,7 +951,34 @@ def main(argv: list[str] | None = None) -> int:
             max_steps=args.max_steps,
             max_retries=args.max_retries,
             require_multiseed=args.require_multiseed,
+            debate_rounds=args.debate_rounds,
+            critic_backend=args.critic_backend,
         )
+
+    if args.cmd == "debate":
+        try:
+            res = run_debate(
+                root,
+                target=args.target,
+                rounds=args.rounds,
+                proposer_backend=args.proposer_backend,
+                critic_backend=args.critic_backend,
+                proposer_cmd=args.proposer_cmd,
+                critic_cmd=args.critic_cmd,
+            )
+        except Exception as exc:
+            print(f"orchestrator debate error: {exc}", file=sys.stderr)
+            return 1
+        if args.json:
+            print(json.dumps(res, indent=2, ensure_ascii=False))
+        else:
+            print(
+                f"orchestrator debate: status={res['status']} verdict={res.get('verdict')} "
+                f"rounds={res.get('rounds_executed', res.get('round'))}"
+            )
+        if res["status"] == "paused_for_human_or_cli":
+            return 0
+        return 0 if res.get("verdict") == "GO" else 1
 
     if args.cmd == "report-html":
         out = (args.out if args.out.is_absolute() else (root / args.out)) if args.out else None
