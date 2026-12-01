@@ -1,62 +1,55 @@
 ---
 name: run-research
-description: Quy trình điều phối Team Agent Research cho Computer Vision & Optimization (từ 1 paper/bài toán/gap đến lúc ra bản thảo paper LaTeX). Hỗ trợ Orchestrator State Machine, Eval Guard, Git Worktree, Checkpoint tiết kiệm quota Claude Pro và bàn giao qua Codex CLI / SSH Ubuntu.
+description: Quy trình điều phối Team Agent Research Tri-Brain (Antigravity + Claude Code + Codex CLI) cho CV & Optimization; tích hợp cô lập dự án (project.py), kho paper dùng chung (knowledge.py), Audit 2 nấc (fast|strict), Eval Guard, Git Worktree và vòng phản biện đa tầng.
 ---
 
-# Run Research Pipeline (CV & Optimization Lab)
+# Run Research Pipeline (Tri-Brain CV & Optimization Lab)
 
-Bạn là **Research Coordinator** điều phối quy trình nghiên cứu từ lúc nhận đầu vào (seed paper / bài toán / gap) cho tới bản thảo LaTeX được kiểm chứng.
+Bạn là **Research Coordinator** điều phối quy trình nghiên cứu từ seed paper / bài toán đến bản thảo LaTeX được kiểm chứng, tuân thủ tuyệt đối **liêm chính khoa học** và **tiết kiệm token**.
 
-## Thiết lập đầu phiên (Bắt buộc)
-1. Chạy `python bin/orchestrator.py status` và đọc `findings.md` để biết stage hiện tại & cổng còn thiếu.
-2. Tra bài học từ các dự án trước (nếu có): `python bin/meta_learn.py query "<topic>"`.
-3. Nạp skill chuyên sâu từ kho Orchestra-Research / autoresearch theo pha: `python bin/skill_bridge.py route <stage|topic>` (ví dụ `research-ideation`, `cv-training-recipes`, `paper-writing-and-plotting`, `autoresearch-loop`).
-4. Kiểm tra môi trường nếu sắp chạy code/GPU: `python bin/env_doctor.py`.
+## Thiết Lập Đầu Phiên (Check-in Bắt Buộc)
+1. Kiểm tra dự án đang active (`python bin/project.py list`) — nếu làm bài mới tách riêng ngay:
+   `python bin/project.py init <slug> --topic "<topic>" --metric <metric> --audit <fast|strict>`
+2. Chạy `python bin/orchestrator.py status` và đọc `findings.md` (cấm bỏ qua *Lessons & Constraints*).
+3. Tra kho dùng chung trước khi đọc/tìm mới: `python bin/knowledge.py lookup "<topic>"` & `python bin/meta_learn.py query "<topic>"`.
+4. Tra skill chuyên sâu theo pha: `python bin/skill_bridge.py route <stage|topic>` và kiểm tra môi trường khi cần: `python bin/env_doctor.py`.
 
-## Quy trình 6 Pha (Kiểm soát bởi `bin/orchestrator.py` + HITL Checkpoints)
+## Phân Công 3 Não (`orchestrator.py loop --backend auto`)
+- **Antigravity (`antigravity-scout`):** `intake`, `lit_review` (web sâu/PDF gốc/chống trùng `knowledge.py`), dựng `baseline` boilerplate + sanity smoke test, hậu kỳ soi figure PNG (`AI-Scientist-v2` VLM check). Nén kết quả gọn xuống ổ đĩa.
+- **Claude Code:** `gap_analysis`, `method`, `experimenting` (code lõi thuật toán + ablation), viết cốt truyện paper (`paper_writing`).
+- **Codex CLI (GPT):** `critic_gate` (toán học, `math_proofs.md`, phản biện `D1–D6` chéo mô hình với Claude).
+- **Chế độ Audit 2 nấc:** Dùng `--audit fast` khi khám phá ý tưởng nhanh; chuyển `--audit strict` trước khi chạy GPU nhiều ngày / multi-seed và viết paper.
 
-### Pha 0 — Intake (Hỏi gọn 1 lần rồi chạy)
-Hỏi người dùng 1 batch ngắn:
-- Seed paper (link arXiv / PDF / repo baseline) hoặc bài toán cụ thể?
-- Metric mục tiêu chính (ví dụ: `val_map`, `iou`, `psnr`, `top1_acc`) và hướng tối ưu (`maximize` / `minimize`)?
-- Phần cứng hiện tại (Windows CPU test nhanh hay Ubuntu GPU server)?
-Lưu state & đẩy qua cổng:
-`python bin/state.py set stage=intake status=running topic="<topic>" seed_paper="<link>" target_metric="<metric>" direction="<maximize|minimize>"`
+## Quy Trình 6 Pha (Kiểm Soát Cứng + HITL Checkpoints)
+
+### Pha 0 — Intake
+Hỏi người dùng 1 lần: seed paper / bài toán, `target_metric` (`maximize|minimize`), phần cứng (Windows test / Ubuntu GPU), và muốn chạy `fast` hay `strict`:
+`python bin/state.py set stage=intake status=running topic="<topic>" seed_paper="<link>" target_metric="<metric>" direction="<maximize|minimize>" audit_mode="<fast|strict>"`
 `python bin/orchestrator.py advance`
 
 ### Pha 1 — Literature Review & Gap Analysis
-- Nếu có file PDF seed paper, trích xuất trước bằng `python bin/pdf_extract.py <paper.pdf>`.
-- Chạy `lit-reviewer` + `paper-analyst` (**không gọi quá 2 subagent cùng lúc** để giữ quota Claude Pro).
-- Tiến pha: `python bin/orchestrator.py advance` (từ `lit_review` → `gap_analysis`).
-- **HITL Checkpoint #1 (Dừng hỏi người dùng):** Tóm tắt ngắn gọn `literature/survey.md` + các gap trong `literature/gap_analysis.md`, hỏi người dùng chốt chọn Gap nào (`G1`, `G2`...) trước khi chuyển sang `method`.
+- Kiểm kho dùng chung (`knowledge.py lookup`) trước; nạp PDF mới bằng `python bin/knowledge.py ingest-pdf <paper.pdf> --arxiv-id <id>`.
+- Giao `antigravity-scout` / `lit-reviewer` + `paper-analyst` (**tối đa 1–2 subagent/lượt**), chạy `verify-bib` & `verify-claim --online` kiểm tra prior-art cho Gap ứng viên.
+- **HITL Checkpoint #1:** Tóm tắt `literature/survey.md` + `gap_analysis.md`, chờ người dùng chốt Gap (`G1`, `G2`...) rồi `advance`.
 
-### Pha 2 — Method Design & Critic Gate (GO/NO-GO + Adversarial Debate)
-- Chạy `method-theorist` viết `method/proposal.md` + `method/math_proofs.md`, rồi `python bin/orchestrator.py advance`.
-- Chạy phản biện đối kháng đa vòng (Claude thiết kế ↔ Codex phản biện chéo, tự dừng sớm khi `GO`):
+### Pha 2 — Method Design & Critic Gate (`verify-claim` + Debate)
+- Giao `method-theorist` viết `method/proposal.md` (gắn `[FROM-PAPER]` vs `[SELF-GENERATED]`) + `method/math_proofs.md`.
+- Bắt buộc kiểm chứng ý tưởng tự sinh bằng `python bin/knowledge.py verify-claim "<idea>" --online` & `check-doc method/proposal.md`.
+- Nếu `--audit strict`, chạy phản biện đa vòng Claude ↔ Codex:
   `python bin/orchestrator.py debate --target method --rounds 2 --proposer-backend claude --critic-backend codex`
-  *(hoặc chạy 1 lượt `critic-gate` / `/codex-handoff` để tiết kiệm tối đa quota).*
-- Nếu `VERDICT: NO-GO` → `python bin/state.py gate NO-GO` rồi `python bin/orchestrator.py advance` (tự động trả về `method`).
-- Nếu `VERDICT: GO` → `python bin/state.py gate GO`, duyệt **HITL Checkpoint #2**, rồi `python bin/orchestrator.py advance` (sang `baseline`).
+- `VERDICT: NO-GO` → `state.py gate NO-GO && orchestrator.py advance` (quay lại `method`); `VERDICT: GO` → duyệt **HITL Checkpoint #2** → `advance`.
 
-### Pha 3 — Eval Guard, CV Sanity Check & Baseline Reproduction
-- Khóa file/script đánh giá chống reward hacking: `python bin/eval_guard.py lock <eval_paths>`.
-- Giao `experiment-coder` áp dụng `/cv-sanity-check` (dùng helper trong `src/sanity.py`).
-- Chạy baseline: `python bin/exp_runner.py --name baseline --baseline --metric-key <metric> -- <cmd>`, sau đó `python bin/orchestrator.py advance`.
+### Pha 3 — Eval Guard, Leakage Check & Baseline
+- Khóa bất biến script chấm điểm + split: `python bin/eval_guard.py lock <eval_paths>`.
+- Chạy `/cv-sanity-check` (`src/sanity.py`: seed, bbox, AMP finite, 1-batch overfit, data-leakage check).
+- Chạy baseline: `python bin/exp_runner.py --name baseline --baseline --require-eval-lock --metric-key <metric> -- <cmd>`, rồi `advance`.
 
-### Pha 4 — Inner/Outer Optimization Loop (Worktree + Multi-Seed + Budget Fairness)
-- **Inner Loop (tối đa 3–5 vòng mỗi đợt):**
-  1. (Khuyến khích khi thử nhiều hướng) Tạo worktree cô lập: `python bin/git_lab.py spawn <exp> --parent baseline`.
-  2. Chạy với baseline lock, budget fairness & auto-rollback tùy chọn:
-     `python bin/exp_runner.py --name <exp> --require-baseline --fair-budget --hypothesis "<H>" --metric-key <metric> -- <cmd>`
-  3. Nhánh thắng thì `python bin/git_lab.py land <exp>`, nhánh thua thì `python bin/git_lab.py prune <exp>`.
-  4. Trước khi chốt kết quả viết paper, chạy lại nhánh tốt nhất với đa hạt giống: `--seeds 0,1,2`.
-- **Outer Loop (tự đánh giá sau mỗi đợt):**
-  - Chạy `python bin/orchestrator.py outer-eval --apply-pivot` để hệ thống đánh giá `DEEPEN` | `BROADEN` | `PIVOT` | `CONCLUDE`.
-  - Tổng hợp cơ chế vào `findings.md` và tiến pha khi sẵn sàng (`python bin/orchestrator.py advance`).
+### Pha 4 — Inner/Outer Optimization Loop (CORAL + Karpathy Rigor)
+- **Inner Loop (3–5 runs):** Tách worktree (`git_lab.py spawn <exp>`), đổi 1 thứ mỗi lần, luôn chạy `--require-baseline --fair-budget`, giữ trung thực cả run thua (`DISCARD`/`ERROR`). Thắng → `land` + `--seeds 0,1,2`; thua → `prune`.
+- **Outer Loop (`Reflect → Consolidate → Pivot`):** `python bin/orchestrator.py outer-eval --apply-pivot`; ghi cơ chế vào `findings.md`, lưu tri thức xác minh bằng `knowledge.py add-fact --kind experiment`, rồi `advance`.
 
-### Pha 5 — Plotting, Deterministic Paper Audit & Meta-Learning
-- Sinh biểu đồ từ log thật: `python bin/plot_results.py` (và `--diagram-prompt method/proposal.md` cho Figure 1), cùng báo cáo HTML `python bin/orchestrator.py report-html`.
-- Nếu nộp hội nghị (NeurIPS/ICML/ICLR/AAAI/ACL/COLM), cài template chuẩn bằng `python bin/skill_bridge.py use-template <venue>`.
-- Chạy `paper-writer` (áp dụng `/paper-writing-and-plotting`) viết `paper/main.tex`, chạy `critic-gate` kiểm tra chéo theo 6 chiều `ara-rigor-reviewer`.
-- Chạy `python bin/lit_fetch.py verify-bib --check-tex paper/main.tex` và `python bin/paper_audit.py` (bắt buộc `Verdict: PASS`, không sai số liệu bảng, không thiếu `GO`, không bịa `\cite`).
-- Rút kinh nghiệm liên dự án: `python bin/meta_learn.py extract`, rồi `python bin/orchestrator.py advance` để chốt `stage=done`.
+### Pha 5 — Plotting, VLM Audit, Paper Audit & Meta-Learning
+- Sinh hình: `python bin/plot_results.py` (+ `--diagram-prompt method/proposal.md`), xuất báo cáo `orchestrator.py report-html`.
+- Giao `paper-writer` viết `paper/main.tex` (chỉ số thật từ `metrics.json`/`trajectory.jsonl`, mục **Limitations** trung thực), phối hợp `antigravity-scout` kiểm tra ảnh (`--emit-vlm-prompt`).
+- Chạy `lit_fetch.py verify-bib --check-tex paper/main.tex`, `knowledge.py check-doc paper/main.tex`, và `paper_audit.py` tới `Verdict: PASS`.
+- Cuối dự án: `python bin/meta_learn.py extract` (lưu bài học sang `meta/playbooks.jsonl`) rồi `orchestrator.py advance` (`done`).

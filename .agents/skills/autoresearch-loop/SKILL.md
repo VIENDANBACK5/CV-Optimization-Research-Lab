@@ -1,40 +1,31 @@
 ---
 name: autoresearch-loop
-description: Vòng lặp tự chủ 2 tầng (Inner/Outer Loop), báo cáo tiến độ HTML (to_human/), quản lý bộ nhớ liên phiên findings.md & ARA provenance, tương thích Claude Code /loop và Codex CLI.
+description: Vòng lặp tự chủ 2 tầng (Karpathy Inner Loop + CORAL Reflect/Consolidate/Pivot), giữ trung thực kết quả âm, chống rò rỉ dữ liệu, báo cáo HTML và bộ nhớ liên phiên/liên dự án.
 ---
 
 # Autoresearch Two-Loop & Continuity Protocol
 
-Kết hợp **`0-autoresearch-skill`** + **`ara-research-manager`** với bộ điều phối cứng của repo (`bin/orchestrator.py`, `bin/git_lab.py`, `bin/exp_runner.py`, `bin/meta_learn.py`).
+Kết hợp **`karpathy/autoresearch`**, **`CORAL` (Reflect → Consolidate → Pivot)**, **`AutoResearchClaw`** và bộ điều phối cứng của repo (`orchestrator.py`, `git_lab.py`, `exp_runner.py`, `knowledge.py`, `meta_learn.py`).
 
-## 1. Vòng lặp 2 tầng (Two-Loop Engine)
-- **Bootstrap:** Khóa metric mục tiêu (`target_metric`, `direction`) + khóa file eval (`python bin/eval_guard.py lock <eval_paths>`) + tái lập `baseline`.
-- **Inner Loop (tối đa 3–5 vòng/đợt):**
-  1. Chọn giả thuyết ưu tiên cao nhất (nhãn **CONFIRMATORY** hoặc **EXPLORATORY**).
-  2. Cô lập nhánh bằng worktree nếu thử song song: `python bin/git_lab.py spawn <exp> --parent baseline`.
-  3. Commit protocol (`method/proposal.md`) TRƯỚC khi chạy kết quả.
-  4. Chạy qua `bin/exp_runner.py --require-baseline --fair-budget --auto-rollback ...`.
-  5. Thắng → `git_lab.py land <exp>` + chạy `--seeds 0,1,2`; Thua → ghi nguyên nhân & `git_lab.py prune <exp>`.
-- **Outer Loop (sau mỗi 3–5 thí nghiệm hoặc khi kẹt):**
+## 1. Vòng Lặp 2 Tầng & Kỷ Luật Thực Nghiệm
+- **Bootstrap:** Khóa metric + khóa eval bất biến (`python bin/eval_guard.py lock <eval_paths>`) + tái lập `baseline`. CẤM sửa eval script hay peek test set sau khi đã khóa.
+- **Inner Loop (tối đa 3–5 runs/đợt — One Change at a Time):**
+  1. Dán nhãn rõ giả thuyết **CONFIRMATORY** (từ `proposal.md`) hoặc **EXPLORATORY**; kiểm chứng ý tưởng lạ qua `knowledge.py verify-claim`.
+  2. Tách worktree nếu thử song song: `python bin/git_lab.py spawn <exp> --parent baseline`.
+  3. Commit protocol & code **TRƯỚC** khi chạy.
+  4. Chạy qua `python bin/exp_runner.py --name <exp> --require-baseline --fair-budget --hypothesis "<H>" --metric-key <key> -- <cmd>` (dùng `--auto-rollback` nếu muốn tự revert code khi `DISCARD`).
+  5. **Simplicity Penalty:** Nếu code phình phức tạp mà gain không đáng kể ngoài nhiễu → chọn `DISCARD`.
+  6. **CORAL Reflect (sau MỖI run):** ghi ngay *nguyên nhân thật* vào `findings.md` (kể cả `DISCARD`/`NaN`/OOM — cấm xóa run lỗi để làm đẹp `trajectory.jsonl`). Thắng → `git_lab.py land <exp>` + chạy đủ `--seeds 0,1,2` (báo `mean ± std`); thua → `git_lab.py prune <exp>`.
+- **Outer Loop (`CORAL Consolidate / Pivot` sau mỗi 3–5 runs hoặc khi kẹt):**
   - Chạy `python bin/orchestrator.py outer-eval --apply-pivot`:
-    - `DEEPEN` (đang cải thiện → đào sâu hoặc chạy multi-seed)
-    - `BROADEN` (đi ngang sớm → mở nhánh song song khác)
-    - `PIVOT` (đụng trần `stagnant_iters` hoặc 3 lỗi liên tiếp → quay về `method` / `literature`)
-    - `CONCLUDE` (đã vượt baseline & xác minh multi-seed → viết paper)
-  - Cập nhật `findings.md` (*Quality test:* người khác đọc `findings.md` phải viết được Abstract từ đó, không chỉ copy log thô).
+    - `DEEPEN` | `BROADEN` | `PIVOT` (khi chạm ngưỡng `stagnant_iters` hoặc 3 lỗi liên tiếp) | `CONCLUDE` (khi vượt baseline + đã verify multi-seed).
+  - *Consolidate:* Chắt lọc quy luật đã kiểm chứng vào `findings.md` và `python bin/knowledge.py add-fact --claim "..." --source "experiments/trajectory.jsonl#<exp>" --kind experiment`.
 
-## 2. Báo cáo Tiến độ cho Người dùng (`to_human/`)
-Sinh trang HTML tổng hợp trực quan (kèm số liệu, bảng thử nghiệm, `findings.md`, biểu đồ `paper/figures/`):
-```bash
-python bin/orchestrator.py report-html
-```
-
-## 3. Liên tục hóa Phiên Chạy (Claude Code `/loop` & Codex CLI)
-- **Claude Code (khi muốn chạy liên hoàn hoặc giám sát server):**
+## 2. Chống Mất Trí Nhớ (Anti-Amnesia) & Báo Cáo Cho Người Dùng
+- **Trước khi kết thúc phiên / compaction:** cập nhật `findings.md`, `research_log.md`, kiểm tra `python bin/orchestrator.py status`, và chạy:
+  `python bin/orchestrator.py report-html` (xuất báo cáo sạch tại `to_human/progress_report.html`).
+- **Claude Code `/loop`:**
   ```text
-  /loop 20m Chạy `python bin/orchestrator.py status`, đọc `findings.md`. Tiếp tục bước kế tiếp của `autoresearch-loop`, dùng `bin/exp_runner.py`, cập nhật `findings.md` và `python bin/orchestrator.py report-html` khi có mốc mới.
+  /loop 20m Chạy `python bin/orchestrator.py status`, đọc `findings.md` và `knowledge.py lookup`. Tiếp tục bước kế tiếp của `autoresearch-loop`, dùng `bin/exp_runner.py`, cập nhật `findings.md` (cả run thua) và chạy `report-html` khi có mốc mới.
   ```
-- **Codex CLI / Đổi máy:** Dùng `/codex-handoff` và `python bin/orchestrator.py loop --backend prompt` để bàn giao không mất ngữ cảnh.
-
-## 4. Epilogue & Provenance (`ara-research-manager` + `meta_learn.py`)
-Sau khi xong một mốc lớn hoặc kết thúc dự án, chạy `python bin/meta_learn.py extract` để trích xuất bài học (gắn thẻ nguồn `user` / `ai-executed` / `ai-suggested`) vào `meta/playbooks.jsonl` và tạo skill phòng ngừa cho các dự án sau.
+- **Cuối dự án:** `python bin/meta_learn.py extract` (gắn provenance tags `user` / `ai-executed` / `ai-suggested`) vào `meta/playbooks.jsonl` dùng chung mọi dự án.

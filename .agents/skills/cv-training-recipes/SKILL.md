@@ -1,6 +1,6 @@
 ---
 name: cv-training-recipes
-description: Kinh nghiệm huấn luyện PyTorch cho Computer Vision & Optimization từ Orchestra ml-training-recipes và Karpathy autoresearch (Vision recipes, AdamW/Muon/SGD, BF16/AMP, EMA, OOM ladder, debugging).
+description: Kinh nghiệm huấn luyện PyTorch cho CV & Optimization từ Orchestra ml-training-recipes và Karpathy autoresearch (Vision recipes, AdamW/Muon/SGD, BF16/AMP, EMA, OOM ladder, chống P-hacking).
 ---
 
 # CV & Optimization Training Recipes
@@ -14,7 +14,7 @@ Rút gọn thực chiến từ **`ml-training-recipes`** (`SKILL.md`, `domain-sp
 - Dùng `model.zero_grad(set_to_none=True)` thay vì `zero_grad()`.
 - Căn chỉnh chiều Tensor Core theo bội số của `8` (`bf16`) hoặc `64`.
 
-## 2. Công thức Vision & Optimization Chuẩn
+## 2. Công Thức Vision & Optimization Chuẩn
 | Tình huống | Optimizer & LR gợi ý | Augmentation / Regularization |
 |---|---|---|
 | **ViT / Transformer CV** | `AdamW(lr=1e-3, wd=0.05, betas=(0.9, 0.999))` + Cosine + 5 epoch warmup | `RandAugment` + `MixUp(0.2)` / `CutMix(1.0)` + `DropPath` tăng tuyến tính + `label_smoothing=0.1` |
@@ -28,7 +28,8 @@ Rút gọn thực chiến từ **`ml-training-recipes`** (`SKILL.md`, `domain-sp
 2. **Loss nổ / NaN:** Giảm LR 3–10× → `clip_grad_norm_(params, 1.0)` → kiểm tra `loss / grad_accum_steps` → clamp mẫu số / logit soft-capping → kiểm tra `inf/nan` input.
 3. **Thứ tự xử lý OOM:** (1) Giảm micro-batch & tăng `grad_accum_steps` → (2) `expandable_segments:True` → (3) `set_to_none=True` → (4) `torch.utils.checkpoint.checkpoint` → (5) 8-bit optimizer (`bitsandbytes`).
 
-## 4. Kỷ luật Autoresearch Loop
-- **One change at a time** & **Fixed compute budget** (cùng epochs hoặc wall-clock time budget + `--fair-budget` trong `bin/exp_runner.py`).
-- **Simplicity Criterion:** Bỏ bớt thành phần mà metric giữ nguyên = **thắng** (giảm phức tạp).
-- Phân biệt rõ **CONFIRMATORY** (theo protocol đã commit) vs **EXPLORATORY** (phát hiện khi thử nghiệm).
+## 4. Kỷ Luật Autoresearch Loop & Chống P-Hacking
+- **One change at a time** & **Fixed compute budget** (cùng epochs/wall-clock + `--fair-budget` trong `bin/exp_runner.py`).
+- **Simplicity Penalty:** Bỏ bớt thành phần mà metric giữ nguyên = **thắng** (giảm độ phức tạp).
+- Phân biệt **CONFIRMATORY** (theo `proposal.md`) vs **EXPLORATORY** (phát hiện lúc thử); mọi lựa chọn hyperparameter thực hiện trên validation split (không chọn theo test set).
+- Sau khi xử lý xong bug NaN/OOM hoặc tìm ra ngưỡng ổn định, ghi lại vào `findings.md` và `python bin/knowledge.py add-fact --claim "..." --source "experiments/trajectory.jsonl#<exp>" --kind experiment` để dự án sau không vấp lại.
