@@ -1,0 +1,28 @@
+✔ escape telemetry text before placing it in HTML attributes (12.3612ms)
+✔ render nine stages with current gate evidence, without invented percentages (4.4191ms)
+✔ completed and extra agents are visible and keyboard-selectable (6.9088ms)
+✔ leaderboard excludes failed runs and incompatible metrics (6.0885ms)
+✔ unknown gate readiness never claims all gates passed (3.5542ms)
+✔ advanced stage alone does not verify missing artifacts (4.0255ms)
+✔ demo preview and return use GET without mutating actions (7.067ms)
+✔ log errors are visible in the log viewer (3.7237ms)
+✔ action failures are visible and successful outer evaluation explains its effect (4.8299ms)
+✔ full render binds every visible panel without missing DOM targets (12.7035ms)
+✔ integrity chips ignore stale GO and multi-seed state flags (6.4072ms)
+✔ instance viewer distinguishes alive processes from stale or activity-only hooks (7.5088ms)
+✔ history next page carries an anchor so new events do not shift old pages (4.668ms)
+✔ evidence opens inside dialog as text and media frames are sandboxed (27.7114ms)
+✔ run details show direction-aware baseline comparison and archived evidence links (4.4342ms)
+✔ operational layout puts blockers before fleet and keeps one optional map (1.8101ms)
+✔ agent inspector opens tabs cleanly, renders diffs/comms/reasoning, and escapes XSS (5.0729ms)
+✔ hub inspect button tracks focused seat and instance rows include inspect buttons (5.2903ms)
+✔ web composer packs ChatGPT prompt, verifies imported result, and escapes warnings (4.7921ms)
+✔ composer layout places blockers before composer before fleet (1.7851ms)
+ℹ tests 20
+ℹ suites 0
+ℹ pass 20
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 144.6181

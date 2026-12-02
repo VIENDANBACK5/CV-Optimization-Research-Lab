@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Đánh giá giao diện theo dõi đội agent</title>
+<style>
+*{box-sizing:border-box}body{max-width:1080px;margin:0 auto;padding:40px 24px;background:#f6f4ef;color:#1b1a17;font:16px/1.65 system-ui,sans-serif}
+h1{font:500 clamp(30px,5vw,48px)/1.15 Georgia,serif;max-width:850px}h2{margin-top:40px;font-size:23px}h3{font-size:18px}p{max-width:900px}
+.lead{font-size:19px;color:#4a463e}.meta{color:#6b665b;font-size:14px}.callout{padding:18px 22px;border-left:4px solid #3d8a5e;background:white;border-radius:6px}
+.table-wrap{overflow-x:auto}table{border-collapse:collapse;width:100%;background:white;font-size:14px}th,td{vertical-align:top;text-align:left;padding:13px 15px;border-bottom:1px solid #e2ded4}th{background:#ece8df}code{overflow-wrap:anywhere;font:13px/1.6 ui-monospace,Consolas,monospace}li{margin:9px 0}a{color:#2b6fd6}small{color:#6b665b}
+</style>
+</head>
+<body>
+<p class="meta">CV &amp; Optimization Research Lab · Đánh giá ngày 01/12/2026 · Tiếng Việt</p>
+<h1>Đội agent đã có giao diện rõ nét; phần vận hành cần thêm bằng chứng về trạng thái thực.</h1>
+<p class="lead">Nên giữ đội hình agent, điều kiện chuyển pha, kết quả thí nghiệm và nhật ký. Ưu tiên tiếp theo là biết chính xác phiên nào đang chạy, vì sao bị chặn, và kết quả nào đã được kiểm chứng.</p>
+<div class="callout"><strong>Cập nhật 02/12/2026:</strong> đã triển khai heartbeat cho tiến trình do harness/wrapper quản lý, danh tính nguồn/phiên/instance, kiểm tra CLI và hook, GPU/VRAM, so sánh baseline theo lịch sử, phân trang toàn bộ nhật ký và trình xem bằng chứng. Việc bị chặn được đưa lên đầu; chỉ còn một bản đồ tùy chọn và một dòng sự kiện. Các nhận xét phía dưới ghi lại đánh giá ở bản trước. Giới hạn còn lại: hook ứng dụng phải thực sự gửi sự kiện; kiểm tra CLI không xác nhận đăng nhập. Chưa xác minh bố cục bằng ảnh vì quyền Chrome vẫn bị từ chối.</div>
+<p>Phạm vi: giao diện <code>bin/_dashboard_ui.py</code>, HTTP/SSE trong <code>bin/live_dashboard.py</code>, bộ thu sự kiện trong <code>bin/live_events.py</code>, các điểm nối với orchestrator và báo cáo HTML. Đây là đánh giá chức năng và code; chưa phải kiểm định thực nghiệm của mô hình CV.</p>
+<div class="callout"><strong>Đã thực hiện:</strong> Việt hóa nhãn, vai trò, trạng thái, thông báo, thời gian tương đối và báo cáo xuất HTML; sửa các cách hiển thị gây hiểu nhầm. Nội dung do agent viết, nhật ký gốc, tên lệnh và đường dẫn được giữ nguyên.</div>
+
+<h2>Những phần nên giữ</h2>
+<div class="table-wrap"><table>
+<thead><tr><th>Chức năng</th><th>Giá trị sử dụng</th><th>Đánh giá</th></tr></thead><tbody>
+<tr><td>Đội hình và lọc theo agent</td><td>Xem vai trò nào đang có việc; truy nhanh sự kiện liên quan.</td><td>Cần giữ làm phần chính. Hiện là trạng thái theo vai trò, chưa phải danh sách tiến trình/phiên.</td></tr>
+<tr><td>9 pha và việc cần làm</td><td>Biết vị trí hiện tại và điều kiện đang chặn.</td><td>Cần giữ. Điều kiện phải dựa trên kiểm tra của orchestrator.</td></tr>
+<tr><td>Kết quả thí nghiệm</td><td>So sánh metric và các lần được giữ lại.</td><td>Cần giữ; cần thêm so sánh đối chứng, chi phí và bằng chứng nhiều seed.</td></tr>
+<tr><td>Phản biện và nhật ký</td><td>Hiểu lý do quyết định, xem lỗi thí nghiệm.</td><td>Cần giữ. Sự kiện hook không chứa toàn bộ hội thoại nội bộ của agent.</td></tr>
+<tr><td>Khóa đánh giá SHA-256</td><td>Phát hiện tệp đánh giá thay đổi.</td><td>Cần giữ, phân biệt trạng thái ghi trong state với kết quả kiểm tra hash.</td></tr>
+<tr><td>Xuất HTML, ghi nhớ dự án</td><td>Bàn giao và xem lại ngoài phiên làm việc.</td><td>Cần giữ; nên thêm liên kết mở báo cáo và tệp kết quả ngay trong UI.</td></tr>
+</tbody></table></div>
+
+<h2>Các vấn đề đã sửa trong lượt này</h2>
+<ol>
+<li><strong>Mô phỏng lẫn dữ liệu thật:</strong> nút demo và <code>--demo</code> trước đây phát sự kiện vào <code>.locks</code>. Hiện mô phỏng sinh dữ liệu trong bộ nhớ, có nhãn rõ và có thể quay về dữ liệu thật.</li>
+<li><strong>Tiến độ giả định:</strong> bỏ tỷ lệ hoàn thành 65% và các nấc kiểm chứng tự suy ra từ số thứ tự pha. Hiện hiển thị đủ 9 pha cùng trạng thái điều kiện chuyển pha hiện tại.</li>
+<li><strong>Bằng chứng bị tô thành đã xác minh:</strong> bản đồ phân biệt tệp có tồn tại với nội dung được kiểm chứng; việc đã đến pha viết bài không tự biến proposal hoặc chứng minh thành đã đạt.</li>
+<li><strong>Trạng thái agent sai hoặc bị mất:</strong> hoàn tất và lỗi có nhãn riêng; agent ngoài vòng chính vẫn hiện ở danh sách bổ sung; thêm thời điểm sự kiện gần nhất.</li>
+<li><strong>Phản biện bị suy đoán từ đoạn trích:</strong> lấy dòng phán quyết từ toàn văn. Văn bản chưa có phán quyết hiện là đang chờ; vẫn hiện phản biện đã lưu khi chưa có hook sự kiện.</li>
+<li><strong>Thao tác im lặng:</strong> hiển thị thành công/lỗi khi đánh giá hướng nghiên cứu hoặc xuất báo cáo; chặn gửi lặp trong lúc đang xử lý.</li>
+<li><strong>Nhật ký chưa cập nhật:</strong> bổ sung các thí nghiệm đã có <code>run.log</code> dù chưa có kết quả trajectory; tự tải lại và tránh kết quả yêu cầu cũ ghi đè thí nghiệm vừa chọn.</li>
+<li><strong>Xếp hạng không hợp lệ:</strong> loại lần chạy lỗi và metric khác chỉ số mục tiêu; bỏ dãy cột trang trí vốn không phải chuỗi số đo; hiện số seed thực trong bản ghi.</li>
+<li><strong>Kiểm tra bằng chứng lỗi nhưng UI báo đủ điều kiện:</strong> bổ sung trạng thái chưa kiểm tra được và thông báo lỗi; kiểm tra tính nguyên vẹn của khóa đánh giá.</li>
+<li><strong>Khả năng dùng bàn phím và màn hình nhỏ:</strong> thẻ agent là nút có trạng thái chọn, giữ focus khi cập nhật; sửa cấu trúc lưới qua lớp bọc, cho thanh điều hướng xuống dòng; thêm danh sách chữ thay cho canvas và hỗ trợ giảm chuyển động.</li>
+<li><strong>API:</strong> xử lý thao tác không hợp lệ, lỗi xuất báo cáo, yêu cầu JSON sai; hạn chế đọc log vượt thư mục thí nghiệm và yêu cầu thao tác từ origin khác.</li>
+</ol>
+
+<h2>Các khoảng trống ghi nhận ở bản trước</h2>
+<div class="table-wrap"><table><thead><tr><th>Ưu tiên</th><th>Thiếu gì</th><th>Bằng chứng và ảnh hưởng</th><th>Hướng bổ sung</th></tr></thead><tbody>
+<tr><td>P0</td><td>Heartbeat và kết thúc bất thường</td><td><code>emit_event</code> lưu RUNNING đến khi có sự kiện mới. Agent bị dừng cưỡng bức có thể ở trạng thái chạy mãi. Kết nối SSE còn sống chỉ chứng minh dashboard còn kết nối.</td><td>Thêm heartbeat, <code>last_seen</code>, PID khi có, và trạng thái “chưa xác nhận còn chạy”; không tự kết luận lỗi chỉ vì tác vụ lâu.</td></tr>
+<tr><td>P0</td><td>Theo dõi từng phiên/instance và nguồn chạy</td><td><code>fleet.seats</code> dùng vai trò làm khóa. Hai agent cùng vai trò ghi chung một thẻ; một instance dừng có thể làm vai trò rảnh dù instance khác còn chạy.</td><td>Tách session_id, instance_id, vai trò và backend. Đội hình giữ tổng quan; panel chi tiết liệt kê các instance.</td></tr>
+<tr><td>P0</td><td>Tự kiểm tra kết nối từng công cụ</td><td>Repo có bộ xử lý Claude và Antigravity; Codex chủ yếu được quan sát qua các lệnh harness. Sự hiện diện của file cấu hình hook chưa chứng minh ứng dụng thực tế đã gọi hook thành công.</td><td>Hiện sự kiện gần nhất theo nguồn, kết quả thử hook, runtime và workspace. Xác minh hợp đồng hook/CLI/SDK Antigravity với phiên bản đang cài.</td></tr>
+<tr><td>P1</td><td>Giả thuyết, hành động tiếp theo, chủ thể cần duyệt</td><td>State có active_hypothesis, outer_loop và các điểm dừng cần người dùng, nhưng UI chưa có một khối quyết định thống nhất.</td><td>Đặt dưới pha hiện tại: giả thuyết đang thử, điều kiện chặn, việc kế tiếp, ai cần xử lý. Chỉ thêm nút duyệt khi có hàng đợi yêu cầu cụ thể.</td></tr>
+<tr><td>P1</td><td>So sánh thí nghiệm có truy vết</td><td>Hiện chủ yếu metric, độ lệch chuẩn và thời gian. Chưa trình bày cùng lúc đối chứng, chênh lệch, Params/FLOPs/epochs, commit, cấu hình, CI và kiểm tra fair-budget.</td><td>Mở panel chi tiết một lần chạy; so với đối chứng và gắn bằng chứng kiểm chứng vào đúng run/commit.</td></tr>
+<tr><td>P1</td><td>GPU và tiến độ huấn luyện</td><td>Log tail hiện là văn bản. Chưa có nguồn telemetry epoch/step, VRAM, tải GPU hoặc ETA có cấu trúc.</td><td>Thu số liệu từ tiến trình huấn luyện bằng schema rõ ràng; chỉ hiện ETA khi có dữ liệu đủ tin cậy.</td></tr>
+<tr><td>P1</td><td>Lịch sử đầy đủ và lọc sự kiện</td><td>Snapshot giới hạn 80 sự kiện, 50 lần chạy và 8 vòng phản biện. Xếp hạng hiện chỉ xét cửa sổ dữ liệu; các bộ đếm trong cửa sổ chưa phải thống kê toàn dự án.</td><td>Tổng hợp toàn cục ở server; thêm phân trang, lọc lỗi/loại sự kiện/thời gian và xuất nhật ký.</td></tr>
+<tr><td>P1</td><td>Mở bằng chứng từ giao diện</td><td>Đường dẫn phản biện, nhánh, báo cáo mới xuất chưa dẫn tới một trình xem nội dung. Findings chỉ lấy 4.000 ký tự đầu.</td><td>Thêm trình xem tệp chỉ đọc, giới hạn trong workspace; liên kết từ điều kiện chặn, vòng phản biện và lần chạy.</td></tr>
+<tr><td>P1</td><td>Đọc dữ liệu hiệu quả khi chạy lâu</td><td><code>read_jsonl</code> đọc cả lịch sử trước khi cắt; log tail đọc cả tệp. Mỗi kết nối SSE tạo snapshot riêng, gồm Git và kiểm tra điều kiện.</td><td>Đọc đuôi theo byte/offset; chia sẻ cache snapshot giữa client; xoay nhật ký. Chu kỳ làm mới 5 giây hiện phù hợp workspace nhỏ.</td></tr>
+<tr><td>P2</td><td>Cây nhánh thật và tương tác cảm ứng</td><td>Bản đồ hiện gom cụm theo chủ đề; các đường nối trang trí không biểu diễn đầy đủ quan hệ cha–con worktree. Canvas kéo bằng chuột, chưa có luồng cảm ứng hoàn chỉnh.</td><td>Cho xem cây theo parent/branch khi cần so sánh hướng; dùng pointer events và danh sách chữ làm phương án thay thế.</td></tr>
+</tbody></table></div>
+
+<h2>Phần dư hoặc nên thu gọn</h2>
+<ul>
+<li><strong>Ba cách xem gần giống cùng dữ liệu bản đồ:</strong> bản đồ nhỏ ở đầu, bản đồ lớn và inset. Giữ bản đồ lớn làm chế độ khám phá; chỉ giữ một bản xem nhỏ nếu nó hỗ trợ định vị rõ ràng.</li>
+<li><strong>Tin mới, danh sách sự kiện đầu trang và dòng sự kiện:</strong> có thể giữ một dòng cập nhật tóm tắt ở đầu; chi tiết tập trung trong dòng sự kiện có bộ lọc.</li>
+<li><strong>Hero lớn và nhiều vùng trang trí:</strong> hữu ích khi giới thiệu sản phẩm, nhưng đẩy điều kiện chặn và lỗi xuống dưới. Khi vận hành nên ưu tiên tổng quan, lỗi, việc kế tiếp và agent.</li>
+<li><strong>Chuyển động liên tục và hạt bao quanh đội hình:</strong> giữ khi giúp đọc hoạt động; giảm hoặc tắt ở trạng thái rảnh. Đã có lựa chọn theo thiết lập giảm chuyển động của hệ điều hành.</li>
+<li><strong>Nút xóa/reset trong thanh công cụ chính:</strong> đã bỏ khỏi UI. Nếu cần, đưa vào khu vực bảo trì có xác nhận và tùy chọn lưu trữ; API reset cũ vẫn còn để tương thích và vẫn xóa sự kiện.</li>
+<li><strong>Thêm điều khiển train/kill/rollback ngay bây giờ:</strong> chưa nên. Cần quản lý PID, quyền sở hữu phiên, yêu cầu duyệt và cơ chế khôi phục trước khi biến dashboard thành bảng điều khiển tiến trình.</li>
+</ul>
+
+<h2>Lưu ý với cập nhật Antigravity diễn ra đồng thời</h2>
+<p>Workspace được bổ sung vai trò Antigravity thứ chín, hook và backend tự chọn trong lúc đánh giá. Các thay đổi đó được giữ lại. Bộ xử lý và test cục bộ chưa chứng minh một phiên ứng dụng thật đã phát đủ sự kiện; cần chạy một phiên nhỏ cho từng công cụ để xác nhận.</p>
+<p>Backend mới ghép quyền ghi với cờ bỏ xác nhận khi gọi CLI. Nên tách hai lựa chọn này: quyền sửa tệp không tự đồng nghĩa với cho phép bỏ mọi bước xác nhận. Không chạy backend đó trong lượt kiểm tra giao diện này.</p>
+
+<h2>Thứ tự triển khai đề xuất</h2>
+<ol>
+<li>Chốt schema phiên/instance, nguồn sự kiện và heartbeat; thêm kiểm tra kết nối từng công cụ.</li>
+<li>Thêm panel chi tiết lần chạy, so sánh đối chứng, GPU và liên kết bằng chứng.</li>
+<li>Thêm lịch sử/phân trang và cache dữ liệu; sau đó thu gọn bản đồ và vùng giới thiệu.</li>
+</ol>
+<p>Không cần bổ sung nhiều loại biểu đồ trước các bước trên. Giao diện đã đủ thành phần để quan sát một workspace nhỏ; giá trị lớn nhất tiếp theo đến từ dữ liệu trạng thái đáng tin và đường dẫn đến bằng chứng.</p>
+
+<h2>Kiểm tra và giới hạn</h2>
+<p>Đã chạy kiểm thử HTTP/SSE, harness và kiểm thử logic JavaScript. Có kiểm tra mô phỏng không làm thay đổi tệp, phán quyết ở cuối tài liệu, lỗi kiểm tra điều kiện, lỗi API, thẻ agent bổ sung và việc không tự xác minh tệp chỉ dựa trên pha.</p>
+<p>Chưa xác nhận bố cục bằng ảnh chụp desktop/mobile: browser access host không khả dụng; Computer Use từ chối truy cập Google Chrome vì ứng dụng chưa được cấp quyền. Các chỉnh sửa responsive đã được kiểm tra ở mức code. Chưa chạy phiên thật đầy đủ của ba công cụ hoặc train GPU trong đánh giá này.</p>
+<p class="meta">Báo cáo phản ánh code và bằng chứng kiểm tra trong phiên này; số lượng test cuối cùng được ghi trong research_log.md.</p>
+</body></html>

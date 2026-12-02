@@ -1,9 +1,11 @@
 {
   "project_name": "cv-opt-research-lab",
+  "project_slug": "",
   "topic": "",
   "seed_paper": "",
   "stage": "intake",
   "status": "idle",
+  "audit_mode": "strict",
   "target_metric": "",
   "direction": "maximize",
   "baseline_reproduced": false,
@@ -22,6 +24,8 @@
   "stagnant_iters": 0,
   "max_inner_iters": 5,
   "outer_decision": null,
-  "last_updated": "2026-12-01T15:00:44+00:00",
-  "notes": ""
+  "last_updated": "2026-12-01T18:01:33+00:00",
+  "notes": "Prompt/harness upgraded: 48 Python passed, 1 skipped (PyTorch absent), 20 JS passed; 7 roles/7 skills synced. See docs/research_contract.md and to_human/prompt_contract_fix_vi.html. Research phase preserved.",
+  "state_version": 1,
+  "best_run_id": null
 }

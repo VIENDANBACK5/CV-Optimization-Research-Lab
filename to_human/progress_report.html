@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>cv-opt-research-lab</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',system-ui,sans-serif;background:#0d1117;color:#e6edf3;line-height:1.6;padding:2rem;max-width:1080px;margin:0 auto}
+header{text-align:center;padding:2rem 0 1.5rem;border-bottom:1px solid #21262d;margin-bottom:2rem}
+h1{font-size:2rem;color:#f0f6fc} .subtitle{color:#8b949e;margin:.5rem 0}
+.meta span{display:inline-block;margin:.2rem .4rem;padding:.15rem .6rem;background:#161b22;border:1px solid #21262d;border-radius:12px;font-size:.85rem;color:#8b949e}
+.result-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:1rem;margin-bottom:2rem}
+.stat-card{background:#161b22;border:1px solid #21262d;border-radius:8px;padding:1.1rem;text-align:center}
+.stat-card .value{font-size:1.75rem;font-weight:700;color:#58a6ff}
+.stat-card.positive .value{color:#3fb950}
+.stat-card .label{font-size:.78rem;color:#8b949e;text-transform:uppercase}
+section{margin-bottom:2.2rem} h2{font-size:1.3rem;margin-bottom:.8rem;padding-bottom:.4rem;border-bottom:1px solid #21262d}
+.card,.chart-container{background:#161b22;border:1px solid #21262d;border-radius:8px;padding:1.2rem;margin-bottom:1rem}
+pre{white-space:pre-wrap;font-family:ui-monospace,monospace;font-size:.88rem;color:#c9d1d9}
+table{width:100%;border-collapse:collapse} th,td{text-align:left;padding:.55rem .8rem;border-bottom:1px solid #21262d;font-size:.9rem}
+th{color:#8b949e;font-size:.78rem;text-transform:uppercase}
+.badge{padding:.15rem .5rem;border-radius:10px;font-size:.75rem;font-weight:600}
+.badge-supported{background:#0d2818;color:#3fb950;border:1px solid #1b4332}
+.badge-refuted{background:#2d1215;color:#f85149;border:1px solid #4a1c20}
+</style>
+</head>
+<body>
+<header>
+  <h1>cv-opt-research-lab</h1>
+  <p class="subtitle">CV &amp; Optimization Research Pipeline</p>
+  <p class="meta">
+    <span>Stage: intake</span>
+    <span>Metric: unset</span>
+    <span>Runs: 0</span>
+    <span>Updated: 2026-12-01T15:54:48+00:00</span>
+  </p>
+</header>
+<section><div class="result-grid">
+  <div class="stat-card positive"><div class="value">n/a</div><div class="label">Best (-)</div></div>
+  <div class="stat-card"><div class="value">n/a</div><div class="label">Baseline</div></div>
+  <div class="stat-card positive"><div class="value">n/a</div><div class="label">Delta vs Baseline</div></div>
+  <div class="stat-card"><div class="value">pending</div><div class="label">Critic Gate</div></div>
+</div></section>
+<section><h2>Experiments</h2>
+<div class="card"><table><thead><tr><th>Experiment</th><th>Hypothesis</th><th>Metric</th><th>Wall</th><th>Decision</th></tr></thead>
+<tbody><tr><td colspan="5">No experiments recorded yet.</td></tr></tbody></table></div></section>
+
+<section><h2>Findings Memory (findings.md)</h2><div class="card"><pre># Research Findings &amp; Synthesis (Long-Term Memory)
+
+&gt; **Quy tắc:** Đây là bộ nhớ liên phiên giúp Claude Code, Codex CLI và bạn đồng bộ sau mỗi lần reset quota 5h hoặc khi kéo repo từ Windows lên Ubuntu GPU server. Đọc file này đầu mỗi phiên làm việc.
+
+## 1. Research Question &amp; Scope
+- **Seed Paper / Problem:** *(chưa điền)*
+- **Target Metric &amp; Tradeoff:** *(ví dụ: mAP50-95 ↑, Params / FLOPs / Latency ↓)*
+- **Identified Research Gap:** *(chưa điền)*
+
+## 2. Current Understanding (Cập nhật sau mỗi Outer Loop)
+- *(Chưa có thực nghiệm)*
+
+## 3. Patterns &amp; Insights (Tại sao cái gì chạy được / không chạy được?)
+- *(Ghi cơ chế vật lý/toán học phía sau kết quả, không chỉ chép log)*
+
+## 4. Lessons &amp; Constraints (NHỮNG ĐIỀU CẤM LẶP LẠI)
+- *(Ví dụ: &quot;Baseline chỉ tái lập được với batch_size=32, lr=1e-4&quot;; &quot;Loss X bị NaN khi fp16 nếu không clamp eps=1e-6&quot;)*
+
+## 5. Open Questions &amp; Next Direction
+- [ ] Hoàn thành Literature Review + Gap Analysis
+- [ ] Thiết kế Method + Kiểm tra toán học (Critic Gate)
+- [ ] Reproduce Baseline trên dữ liệu thật / toy sanity check
+</pre></div></section>
+</body></html>

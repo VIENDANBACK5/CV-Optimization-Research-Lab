@@ -129,6 +129,16 @@ test('full render binds every visible panel without missing DOM targets', async 
   assert.ok(ui.element('artifactCount').textContent.includes('0 tệp'));
 });
 
+test('integrity chips ignore stale GO and multi-seed state flags', () => {
+  const ui = loadUI();
+  ui.run(`renderTopAndHero({state:{stage:'experimenting',gate_decision:'GO',multi_seed_verified:true},fleet:{seats:{}},trajectory:[],review_integrity:{ok:false},verification:{ok:false}})`);
+  assert.ok(ui.element('topChips').innerHTML.includes('Cần kiểm tra lại bằng chứng'));
+  assert.ok(ui.element('topChips').innerHTML.includes('Chưa kiểm chứng run tốt nhất'));
+  assert.ok(!ui.element('topChips').innerHTML.includes('Đã kiểm chứng đúng run'));
+  ui.run(`renderTopAndHero({state:{stage:'experimenting',gate_decision:'GO'},fleet:{seats:{}},trajectory:[],review_integrity:{ok:true},verification:{ok:true}})`);
+  assert.ok(ui.element('topChips').innerHTML.includes('Đã kiểm chứng đúng run nhiều seed'));
+});
+
 test('instance viewer distinguishes alive processes from stale or activity-only hooks', () => {
   const ui = loadUI();
   ui.run(`renderInstances({fleet:{instance_list:[
@@ -182,4 +192,97 @@ test('operational layout puts blockers before fleet and keeps one optional map',
   assert.ok(!html.includes('id="mapInset"'));
   assert.ok(!html.includes('id="whispersList"'));
   assert.ok(html.includes('id="mapDetails"><summary>'));
+});
+
+test('agent inspector opens tabs cleanly, renders diffs/comms/reasoning, and escapes XSS', async () => {
+  const ui = loadUI();
+  ui.context.fetch = async url => {
+    assert.ok(url.includes('/api/agent-inspector'));
+    return {
+      ok: true,
+      json: async () => ({
+        agent: 'method-theorist',
+        seat: { id: 'method-theorist', status: 'RUNNING', task: 'Sửa IoU <script>x()</script>' },
+        instances: [{ key: 'k1', agent: 'method-theorist', source: 'claude', session_id: 'sess-1', status: 'RUNNING', health: 'alive' }],
+        reasoning: [{ ts: '2026-12-01T00:00:00Z', role: 'thinking', source: 'transcript', text: 'Suy luận gradient <img src=x onerror=alert(1)>' }],
+        diffs: [{ ts: '2026-12-01T00:00:00Z', tool: 'Edit', file: 'src/loss.py', hunks: [{ old: 'a < b', new: 'c > d' }] }],
+        git_diffs: [],
+        comms: [{ ts: '2026-12-01T00:00:00Z', direction: 'dispatch', from_agent: 'coordinator', to_agent: 'method-theorist', tool: 'Agent', title: 'Giao việc', body: 'Check bound' }],
+        tools: [],
+        logs: [{ label: 'CLI', path: '.locks/agent_logs/k1.log', text: 'step 1 ok' }],
+        transcripts: ['sess-1.jsonl'],
+      }),
+    };
+  };
+  await ui.run(`openAgentInspector('method-theorist', 'k1')`);
+  assert.equal(ui.element('agentDialog').open, true);
+  const bodyAll = ui.element('agentDialogBody').innerHTML;
+  assert.ok(bodyAll.includes('Suy luận nội bộ'));
+  assert.ok(bodyAll.includes('diff-del'));
+  assert.ok(bodyAll.includes('diff-add'));
+  assert.ok(bodyAll.includes('Điều phối → Xây dựng phương pháp'));
+  assert.ok(bodyAll.includes('step 1 ok'));
+  assert.ok(!bodyAll.includes('<img src=x'));
+  assert.ok(bodyAll.includes('&lt;img src=x'));
+
+  ui.run(`setAgentTab('diffs', null)`);
+  const bodyDiffs = ui.element('agentDialogBody').innerHTML;
+  assert.ok(bodyDiffs.includes('src/loss.py'));
+  assert.ok(!bodyDiffs.includes('step 1 ok'));
+});
+
+test('hub inspect button tracks focused seat and instance rows include inspect buttons', () => {
+  const ui = loadUI();
+  ui.run(`renderAll({state:{stage:'method'},fleet:{seats:{antigravity:{id:'antigravity',status:'RUNNING'}},instance_list:[{key:'k9',agent:'antigravity',source:'antigravity',session_id:'agy-9',instance_id:'main',status:'RUNNING',health:'activity'}]},events:[{agent:'antigravity',event_type:'PreInvocation',ts:'2026-12-01T00:00:00Z',task:'Check PDF',instance_key:'k9'}],trajectory:[],missing_gates:[],gate_ready:true,gpu:{devices:[]},connections:[]})`);
+  assert.ok(ui.element('hubInspectBtn').textContent.includes('Antigravity'));
+  assert.ok(ui.element('instancesBox').innerHTML.includes('data-inspect-key="k9"'));
+  assert.ok(ui.element('hubFeed').innerHTML.includes('data-inspect-agent="antigravity"'));
+});
+
+test('web composer packs ChatGPT prompt, verifies imported result, and escapes warnings', async () => {
+  const ui = loadUI();
+  ui.run(`renderComposerData({
+    active_slug: 'alpha',
+    projects: [{slug:'default',stage:'intake',audit_mode:'strict'},{slug:'alpha',stage:'method',audit_mode:'fast'}],
+    state: {topic:'Adaptive Loss', seed_paper:'arXiv:2401.1', target_metric:'val_map', direction:'maximize', audit_mode:'fast', active_hypothesis:'Clamp union'},
+    import_targets: [{path:'method/proposal.md',label:'Proposal'}],
+    suggested_import_target: 'method/proposal.md',
+    prompt_packet: {target_brain:'chatgpt', role:'method-theorist', char_count:42, included_files:['findings.md'], prompt:'# PROMPT TEST'}
+  }, true)`);
+  assert.equal(ui.element('compTopic').value, 'Adaptive Loss');
+  assert.equal(ui.element('compPromptOutput').value, '# PROMPT TEST');
+  assert.ok(ui.element('compProjectSelect').innerHTML.includes('projects/alpha'));
+
+  ui.context.fetch = async (url, opts) => {
+    if (url === '/api/composer' && opts?.method === 'POST') {
+      return {
+        ok: true,
+        json: async () => ({
+          ok: true,
+          target: 'method/proposal.md',
+          bytes_written: 120,
+          message: 'Đã lưu vào method/proposal.md.',
+          grounding: {passed: false, flagged_count: 1, flagged: [{line: 2, reason: 'Thiếu <script>claim()</script>'}]},
+          stage: 'method',
+          gate_ready: false,
+          missing_gates: ['method/math_proofs.md is missing or empty'],
+        }),
+      };
+    }
+    return {ok: true, json: async () => ({items:[], total:0, offset:0, cursor:0})};
+  };
+  ui.element('compImportTarget').value = 'method/proposal.md';
+  ui.element('compImportContent').value = 'Test content';
+  ui.run(`refreshSnapshot = async () => {}`);
+  await ui.run(`importComposerResult()`);
+  const verify = ui.element('compVerifyBox').innerHTML;
+  assert.ok(verify.includes('check-doc: 1'));
+  assert.ok(verify.includes('&lt;script&gt;claim()&lt;/script&gt;'));
+  assert.ok(verify.includes('method/math_proofs.md'));
+});
+
+test('composer layout places blockers before composer before fleet', () => {
+  const html = fs.readFileSync(path.join(__dirname, '../bin/_dashboard_ui.py'), 'utf8');
+  assert.ok(html.indexOf('id="workspace"') < html.indexOf('id="composer"'));
+  assert.ok(html.indexOf('id="composer"') < html.indexOf('id="fleet"'));
 });

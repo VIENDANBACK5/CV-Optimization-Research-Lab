@@ -32,6 +32,7 @@ experiments/*/*.png
 
 # Harness runtime locks, worktrees & local settings
 .locks/
+shared/.shared.lock
 .worktrees/
 .agents/skill_catalog.md
 literature/extracted/

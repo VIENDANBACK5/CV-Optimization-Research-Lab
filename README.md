@@ -1,5 +1,7 @@
 # CV & Optimization Research Lab
 
+Hợp đồng prompt/harness hiện tại: [claim, review, protocol và bằng chứng paper](docs/research_contract.md). Agent trả artifact; controller chuyển pha và tính GO. `add-fact` mặc định unverified; xác nhận cần đúng run, protocol khai báo trước và baseline ghép cặp. Kết quả cũ thiếu các trường này cần chạy xác nhận lại, không tự được nâng thành verified.
+
 Workspace team agent nghiên cứu **Computer Vision & Optimization** thiết kế cho người dùng **solo** với **Claude Pro (`claude` CLI)** + **ChatGPT Plus (`codex` CLI)**, chạy mượt trên **Windows** và kéo qua Git lên **Ubuntu GPU SSH** để train.
 
 Kiến trúc kết hợp kỷ luật thực chiến từ:
@@ -27,8 +29,10 @@ Kiến trúc kết hợp kỷ luật thực chiến từ:
 | Script | Chức năng chính |
 |---|---|
 | `bin/orchestrator.py` | **State-machine controller** kiểm tra cổng chuyển pha (`status`, `advance`), phản biện đối kháng đa vòng (`debate` Claude ↔ Codex), đánh giá Inner/Outer loop & tự động `PIVOT` (`outer-eval`, `pivot`), điều phối `loop` và báo cáo `report-html`. |
-| `bin/live_dashboard.py` | **Live Web Dashboard (PequalNp / Shipyard style)**: web server SSE thời gian thực (`127.0.0.1:8765`) hiển thị Live Agent Fleet, Pipeline 9 pha, SVG Trajectory, Exploration Tree, Debate Stream & GPU log tail. |
-| `bin/live_events.py` | **Claude Code Hooks & Telemetry Collector**: nhận hook JSON từ `.claude/settings.json` (`SubagentStart/Stop`, `Pre/PostToolUse`, `Stop`) và các tool `bin/` để stream lên Live Dashboard. |
+| `bin/live_dashboard.py` | **Dashboard tiếng Việt** (`127.0.0.1:8765`): ưu tiên việc bị chặn, kết nối công cụ, GPU/VRAM, phiên/instance, so sánh đối chứng, lịch sử có phân trang và trình xem bằng chứng. Tiến trình và bản đồ được thu gọn; SSE chia sẻ cache snapshot. |
+| `bin/live_events.py` | **Hook & telemetry**: phân biệt nguồn, phiên và instance; nhận hook Claude/Antigravity, theo dõi hoạt động và hỗ trợ `run --source ... -- <command>` cho CLI chạy độc lập. |
+| `bin/live_runtime.py` | **Heartbeat tiến trình**: xác nhận qua Popen handle mỗi 5 giây; quá 20 giây không có heartbeat thì đánh dấu cũ. Hook không có heartbeat chỉ xác nhận hoạt động gần đây, không chứng minh tiến trình còn sống. |
+| `bin/dashboard_data.py` | **Dữ liệu dashboard chỉ đọc**: lịch sử đầy đủ với mốc phân trang ổn định, xếp hạng toàn lịch sử, so sánh với đối chứng hợp lệ trước mỗi run, GPU NVIDIA và đọc bằng chứng trong phạm vi dự án. |
 | `bin/eval_guard.py` | **Chống reward hacking**: băm SHA-256 các script/config đánh giá (`lock`, `verify`, `unlock`) để chặn chỉnh sửa metric giữa chừng. |
 | `bin/exp_runner.py` | **Runner thực nghiệm nghiêm ngặt**: chặn trước khi có baseline, chặn khi `eval_guard` bị sửa, kiểm tra `NaN`/`Inf`/`OOM`/`metrics.json` chặt chẽ, hỗ trợ `--seeds 0,1,2` (mean ± std), `--fair-budget` (Params/FLOPs/Epochs), `--eval-cmd` tách biệt, và `--auto-commit` / `--auto-rollback`. |
 | `bin/git_lab.py` | **Git worktree & Progressive Tree Search**: `init-git`, `spawn` worktree `.worktrees/<exp>`, `land` nhánh thắng, `prune` nhánh thua, xem cây `tree`. |
@@ -55,6 +59,12 @@ python bin/bench_harness.py
 # 2. Mở Web Dashboard trực quan live (kiểu PequalNp / Shipyard) trước hoặc song song khi chạy claude
 python bin/live_dashboard.py --open
 # (Hoặc xem demo các con agent chạy thử ngay: python bin/live_dashboard.py --demo --open)
+# Demo chỉ sinh dữ liệu trong bộ nhớ, không ghi vào nhật ký thật.
+
+# Theo dõi CLI độc lập bằng heartbeat (các lệnh orchestrator/exp_runner đã tích hợp sẵn)
+python bin/live_events.py run --source claude --agent coordinator -- claude
+# Hoặc: python bin/live_events.py run --source codex --agent codex-reviewer -- codex
+# Kiểm tra logic UI: node --test tests/test_dashboard_ui.cjs
 
 # 3. Xem trạng thái, route Orchestra skill, phản biện chéo & điều phối pipeline
 python bin/orchestrator.py status
@@ -84,3 +94,7 @@ python bin/skill_bridge.py use-template neurips2025
 python bin/paper_audit.py
 python bin/meta_learn.py extract
 ```
+
+Dashboard đánh dấu riêng **tiến trình còn sống**, **có hoạt động gần đây** và **mất heartbeat/chưa xác nhận**. Nút kiểm tra kết nối đọc phiên bản CLI, cấu hình hook và sự kiện gần nhất; không tự xác nhận tài khoản đã đăng nhập. GPU/VRAM là số liệu toàn GPU trên máy đang phục vụ dashboard; máy không có `nvidia-smi` hiện trạng thái chưa có số liệu.
+
+Nhấn tên thí nghiệm để xem chênh lệch với đối chứng, chi phí, seed, commit và bằng chứng. Các lần chạy mới lưu log/metrics riêng trong `experiments/<name>/runs/<run_id>/`; `run.log` ở thư mục thí nghiệm vẫn dùng cho việc theo dõi trực tiếp. Bản ghi lịch sử cũ chỉ có đường dẫn log cũ không tự được biến thành bằng chứng bất biến.

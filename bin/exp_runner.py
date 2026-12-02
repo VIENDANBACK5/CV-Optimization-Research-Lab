@@ -26,10 +26,13 @@ from _common import (
     git_info,
     run_git,
     utc_now_iso,
+    read_jsonl,
+    sha256_file,
 )
 from eval_guard import verify_eval
 from live_events import emit_event
-from state import load_state, update_state
+from state import load_state, update_state, is_managed_agent
+from research_contracts import fingerprint, verified_best_run, load_claims
 
 ANOMALY_RE = re.compile(r"\b(nan|inf|-inf|cuda out of memory|runtimeerror)\b", re.IGNORECASE)
 
@@ -101,14 +104,30 @@ def _check_budget_fairness(
                 bdata = json.loads(base_metrics.read_text(encoding="utf-8"))
                 for key in ("params_m", "flops_g", "epochs"):
                     bval = _extract_finite_float(bdata, key)
+                    if bval is None or bval <= 0:
+                        issues.append(f"missing_baseline_budget:{key}")
                     if bval is not None and bval > 0 and key not in caps:
                         caps[key] = bval * budget_tolerance
             except Exception:
-                pass
+                issues.append("invalid_baseline_budget_metrics")
+        else:
+            issues.append("missing_baseline_budget_metrics")
+
+    if fair_budget:
+        for key in ("params_m", "flops_g", "epochs"):
+            val = _extract_finite_float(metrics_data, key)
+            if val is None or val <= 0:
+                issues.append(f"missing_or_invalid_budget:{key}")
+            if not is_baseline and key not in caps:
+                issues.append(f"missing_baseline_budget:{key}")
 
     for key, cap in caps.items():
         val = _extract_finite_float(metrics_data, key)
-        if val is not None and val > cap:
+        if not math.isfinite(cap) or cap <= 0:
+            issues.append(f"invalid_budget_cap:{key}")
+        elif val is None or val <= 0:
+            issues.append(f"missing_or_invalid_budget:{key}")
+        elif val > cap:
             issues.append(f"unfair_budget:{key}={val:.4g}>{cap:.4g}")
     return issues
 
@@ -276,8 +295,13 @@ def run_experiment(
     require_clean: bool = False,
     auto_commit: bool = False,
     auto_rollback: bool = False,
+    protocol_file: Path | None = None,
 ) -> int:
     state = load_state(root)
+    if Path(name).name != name or name in {".", ".."}:
+        raise ValueError("Experiment name must be one directory name")
+    if seeds and len(set(seeds)) != len(seeds):
+        raise ValueError("Seeds must be unique; repeats do not count as replication")
     if require_baseline and not is_baseline and not state.get("baseline_reproduced"):
         print(
             "BLOCKED: baseline_reproduced is false in research_state.json. "
@@ -323,6 +347,42 @@ def run_experiment(
     seed_list: list[int | None] = list(seeds) if seeds else [None]
     print(f"exp_runner: waiting for gpu_exp lock ({name}) ...")
     with CrossPlatformLock(lock_path, timeout_sec=float(timeout_sec)):
+        state = load_state(root)
+        protocol = {"purpose": "exploratory", "metric_key": metric_key, "direction": direction, "seeds": seeds,
+                    "hypothesis_id": hypothesis or name}
+        if protocol_file:
+            supplied = protocol_file if protocol_file.is_absolute() else root / protocol_file
+            protocol = json.loads(supplied.read_text(encoding="utf-8"))
+            if not isinstance(protocol, dict):
+                raise ValueError('Protocol must be a JSON object')
+            if any(protocol.get(k) != v for k, v in {"metric_key": metric_key, "direction": direction, "seeds": seeds}.items()):
+                raise ValueError("Protocol metric/direction/seeds differ from command")
+            if protocol.get("purpose") not in {"exploratory", "confirmatory"}:
+                raise ValueError("Protocol purpose must be exploratory or confirmatory")
+            if protocol.get("purpose") == "confirmatory" and (not seeds or len(seeds) < 2 or not all(protocol.get(k) for k in ("hypothesis_id", "dataset", "split")) or not state.get("eval_locked")):
+                raise ValueError("Confirmatory protocol needs hypothesis_id, dataset, split, >=2 seeds and eval lock")
+            if not is_baseline and protocol.get("purpose") == "confirmatory" and not protocol.get("baseline_run_id"):
+                raise ValueError("Confirmatory candidate protocol needs baseline_run_id")
+            if protocol.get('purpose') == 'confirmatory':
+                claims, claim_errors = load_claims(root)
+                claim = claims.get(protocol['hypothesis_id'])
+                if claim_errors or not claim or claim.get('kind') != 'hypothesis':
+                    raise ValueError('Confirmatory protocol needs a valid hypothesis in method/claims.json: ' + '; '.join(claim_errors))
+                protocol['hypothesis_snapshot'] = {key: claim[key] for key in ('id', 'statement', 'falsification')}
+        source_paths = set((root / "src").rglob("*.py")) if (root / "src").exists() else set()
+        source_paths.update(p for part in [*cmd, *(eval_cmd or [])] if (p := (root / part)).is_file() and p.is_relative_to(root))
+        source_hashes = {p.relative_to(root).as_posix(): sha256_file(p) for p in sorted(source_paths)}
+        code_hash = fingerprint({'files': source_hashes, 'command': cmd, 'eval_command': eval_cmd})
+        archive = exp_dir / "runs" / run_id
+        archive.mkdir(parents=True, exist_ok=True)
+        atomic_write_json(archive / "protocol.json", protocol)
+        atomic_write_json(archive / "source_hashes.json", source_hashes)
+        import shutil
+        for rel in source_hashes:
+            snapshot = archive / 'source' / rel
+            snapshot.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(root / rel, snapshot)
+        protocol_hash = sha256_file(archive / "protocol.json")
         emit_event(
             root,
             agent="experiment-coder",
@@ -332,14 +392,10 @@ def run_experiment(
             tool="exp_runner",
             detail=f"metric={metric_key} seeds={seeds or ['single']}",
         )
-        update_state(
-            root,
-            {
-                "stage": "baseline" if is_baseline else "experimenting",
-                "status": "running",
-                "active_hypothesis": hypothesis or name,
-            },
-        )
+        start_updates = {"status": "running", "active_hypothesis": hypothesis or name}
+        if not is_managed_agent():
+            start_updates["stage"] = "baseline" if is_baseline else "experimenting"
+        update_state(root, start_updates)
         log_path.write_text("", encoding="utf-8")
         t0 = time.monotonic()
         all_logs: list[str] = []
@@ -349,6 +405,8 @@ def run_experiment(
         timed_out = False
 
         for s in seed_list:
+            if m_path.is_file():
+                m_path.unlink()
             seed_env = {
                 "CV_LAB_EXP_DIR": str(exp_dir),
                 "CV_LAB_METRICS_PATH": str(m_path),
@@ -396,6 +454,11 @@ def run_experiment(
         log_path.write_text(log_text, encoding="utf-8")
 
         anomalies.extend(m.group(0).lower() for m in ANOMALY_RE.finditer(log_text))
+        post_eval_ok, post_eval_errors = verify_eval(root)
+        if not post_eval_ok:
+            anomalies.extend(f"eval_changed:{e}" for e in post_eval_errors)
+        if any(not (root / rel).is_file() or sha256_file(root / rel) != digest for rel, digest in source_hashes.items()):
+            anomalies.append("source_changed_during_run")
         anomalies = sorted(set(anomalies))
 
         metrics_data: dict[str, Any] = {}
@@ -422,6 +485,10 @@ def run_experiment(
             )
             if budget_issues:
                 anomalies = sorted(set([*anomalies, *budget_issues]))
+        if fair_budget and per_seed_data:
+            for seed, data in per_seed_data.items():
+                anomalies.extend(f"seed_{seed}:{error}" for error in _check_budget_fairness(root, data, is_baseline=is_baseline, fair_budget=True,
+                                 max_params_m=max_params_m, max_flops_g=max_flops_g, max_epochs=max_epochs))
 
         # Strict verification: ALL checks must pass for ok=True
         ok = (
@@ -435,9 +502,11 @@ def run_experiment(
         improved = False
 
         if ok and not is_baseline and metric_val is not None:
+            previous = next((r for r in reversed(read_jsonl(root / "experiments/trajectory.jsonl")) if r.get("run_id") == state.get("best_run_id")), {})
+            verifying_same = protocol.get("purpose") == "confirmatory" and previous.get("experiment") == name and previous.get("code_hash") == code_hash and previous.get("purpose") != "confirmatory"
             if isinstance(best_so_far, (int, float)) and not _is_better(
                 metric_val, float(best_so_far), direction
-            ):
+            ) and not verifying_same:
                 decision = "DISCARD_NO_GAIN"
             else:
                 improved = True
@@ -463,6 +532,11 @@ def run_experiment(
             "seeds": seeds,
             "run_id": run_id, "is_baseline": is_baseline, "direction": direction,
             "fair_budget_required": fair_budget,
+            "purpose": protocol.get("purpose"), "protocol_hash": protocol_hash,
+            "protocol_file": (archive / "protocol.json").relative_to(root).as_posix(),
+            "code_hash": code_hash, "source_hashes": source_hashes,
+            "eval_manifest_hash": state.get("eval_manifest_hash"),
+            "baseline_run_id": protocol.get("baseline_run_id"),
             "returncode": rc,
             "wall_sec": wall_sec,
             "metric_key": metric_key,
@@ -483,6 +557,7 @@ def run_experiment(
         atomic_write_json(archive / "metrics.json", metrics_data)
         record["log"] = str((archive / "run.log").relative_to(root).as_posix())
         record["metrics_file"] = str((archive / "metrics.json").relative_to(root).as_posix())
+        record["metrics_hash"] = sha256_file(archive / "metrics.json")
         append_jsonl(root / "experiments" / "trajectory.jsonl", record)
         _update_tree(
             root,
@@ -504,6 +579,8 @@ def run_experiment(
             "target_metric": metric_key,
             "direction": direction,
         }
+        if is_managed_agent():
+            updates.pop("stage", None)
         if is_baseline and ok and metric_val is not None:
             updates["baseline_reproduced"] = True
             updates["baseline_value"] = round(metric_val, 6)
@@ -511,20 +588,23 @@ def run_experiment(
             if state.get("best_value") is None:
                 updates["best_experiment"] = name
                 updates["best_value"] = round(metric_val, 6)
+                updates["best_run_id"] = run_id
         elif ok and metric_val is not None:
             cur_best = state.get("best_value")
             cur_best_f = float(cur_best) if isinstance(cur_best, (int, float)) else None
-            if _is_better(metric_val, cur_best_f, direction):
+            previous = next((r for r in reversed(read_jsonl(root / "experiments/trajectory.jsonl")) if r.get("run_id") == state.get("best_run_id")), {})
+            verifying_same = protocol.get("purpose") == "confirmatory" and previous.get("experiment") == name and previous.get("code_hash") == record["code_hash"] and previous.get("purpose") != "confirmatory"
+            if _is_better(metric_val, cur_best_f, direction) or verifying_same:
                 updates["best_experiment"] = name
                 updates["best_value"] = round(metric_val, 6)
+                updates["best_run_id"] = run_id
                 updates["stagnant_iters"] = 0
             else:
                 updates["stagnant_iters"] = cur_stagnant + 1
         else:
             updates["stagnant_iters"] = cur_stagnant + 1
 
-        if seeds and len(seeds) >= 2 and ok:
-            updates["multi_seed_verified"] = True
+        updates["multi_seed_verified"] = verified_best_run(root, {**state, **updates})[0]
 
         if anomalies:
             updates["notes"] = f"{name}: {decision} anomalies={anomalies}"
@@ -576,6 +656,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--timeout", type=int, default=1800)
     parser.add_argument("--metrics-file", type=Path, default=None)
     parser.add_argument("--seeds", default=None, help="Comma-separated seeds, e.g. 0,1,2")
+    parser.add_argument("--protocol", type=Path, default=None, help="Predeclared JSON protocol; required for confirmatory verification")
     parser.add_argument("--eval-cmd", default=None, help="Optional sealed evaluation command run after training")
     parser.add_argument("--require-eval-lock", action="store_true", help="Block unless eval_guard has locked eval files")
     parser.add_argument("--fair-budget", action="store_true", help="Enforce Params/FLOPs/Epochs <= 1.05x baseline")
@@ -625,6 +706,7 @@ def main(argv: list[str] | None = None) -> int:
         require_clean=args.require_clean,
         auto_commit=args.auto_commit,
         auto_rollback=args.auto_rollback,
+        protocol_file=args.protocol,
     )
 
 

@@ -144,6 +144,12 @@ def main() -> int:
         print("  [WARN] Missing .agents/hooks.json hooks for Antigravity live telemetry")
         warns += 1
 
+    if (root / ".codex" / "hooks.json").is_file():
+        print("  [OK] Codex CLI live hooks configured (.codex/hooks.json)")
+    else:
+        print("  [WARN] Missing .codex/hooks.json hooks for Codex CLI live telemetry")
+        warns += 1
+
     print(f"Summary: {errs} error(s), {warns} warning(s)")
     return 1 if errs else 0
 

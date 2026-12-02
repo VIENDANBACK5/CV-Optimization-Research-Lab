@@ -272,6 +272,392 @@ class TestDashboard(unittest.TestCase):
             server.server_close()
             thread.join(timeout=2)
 
+    def test_agent_inspector_captures_reasoning_diffs_comms_and_guards_transcript_paths(self) -> None:
+        transcript = self.root / "session_trace.jsonl"
+        transcript.write_text(
+            json.dumps({
+                "type": "assistant",
+                "timestamp": "2026-12-01T10:00:00Z",
+                "message": {
+                    "role": "assistant",
+                    "content": [
+                        {"type": "thinking", "thinking": "Derive gradient bound for adaptive IoU loss."},
+                        {"type": "text", "text": "Updated loss clamp in src/loss.py."},
+                    ],
+                },
+            }) + "\n",
+            encoding="utf-8",
+        )
+        outside = Path(self.root.parent) / f"{self.root.name}_outside.jsonl"
+        outside.write_text(json.dumps({"role": "assistant", "content": "SECRET_OUTSIDE_DATA"}) + "\n", encoding="utf-8")
+        self.addCleanup(lambda: outside.unlink(missing_ok=True))
+
+        live_events.process_claude_hook(self.root, {
+            "hook_event_name": "PreToolUse", "session_id": "s1", "tool_name": "Agent",
+            "tool_input": {"subagent_type": "method-theorist", "description": "Fix loss stability", "prompt": "Check zero division"},
+        })
+        live_events.process_claude_hook(self.root, {
+            "hook_event_name": "SubagentStart", "session_id": "s1", "agent_id": "sub-1",
+            "agent_type": "method-theorist", "description": "Fix loss stability", "prompt": "Check zero division",
+        })
+        live_events.process_claude_hook(self.root, {
+            "hook_event_name": "PreToolUse", "session_id": "s1", "agent_id": "sub-1",
+            "agent_type": "method-theorist", "transcript_path": str(transcript), "tool_name": "Edit",
+            "tool_input": {"file_path": "src/loss.py", "old_string": "union + 1e-7", "new_string": "union.clamp(min=1e-6)"},
+        })
+        live_events.process_claude_hook(self.root, {
+            "hook_event_name": "SubagentStop", "session_id": "s1", "agent_id": "sub-1",
+            "agent_type": "method-theorist", "last_assistant_message": "Lemma 1 proven and src/loss.py patched.",
+        })
+        live_events.process_antigravity_hook(self.root, {
+            "hookEventName": "PreInvocation", "conversationId": "agy-1", "modelName": "gemini-3-pro",
+            "lastUserInput": "Extract baseline tables", "transcriptPath": str(outside),
+        })
+        live_events.process_antigravity_hook(self.root, {
+            "hookEventName": "PreToolUse", "conversationId": "agy-1",
+            "toolCall": {"name": "edit_file", "args": {"Path": "src/train.py", "Target": "lr=0.1", "Replacement": "lr=0.05"}},
+        })
+        live_events.process_antigravity_hook(self.root, {
+            "hookEventName": "PreToolUse", "conversationId": "agy-1",
+            "toolCall": {"name": "invoke_subagent", "args": {"TypeName": "research", "Role": "Paper Scout", "Prompt": "Find CIoU ablation"}},
+        })
+
+        fleet = live_runtime.summarize_fleet(live_events.load_fleet(self.root))
+        m_view = dashboard_data.inspect_agent(self.root, fleet, agent="method-theorist")
+        self.assertTrue(any("Derive gradient bound" in r["text"] for r in m_view["reasoning"]))
+        self.assertTrue(any(h["new"] == "union.clamp(min=1e-6)" for d in m_view["diffs"] for h in d["hunks"]))
+        self.assertTrue(any(c["from_agent"] == "coordinator" and c["to_agent"] == "method-theorist" for c in m_view["comms"]))
+        self.assertTrue(any(c["from_agent"] == "method-theorist" and c["to_agent"] == "coordinator" for c in m_view["comms"]))
+
+        c_view = dashboard_data.inspect_agent(self.root, fleet, agent="coordinator")
+        self.assertTrue(any(c["to_agent"] == "method-theorist" and "Check zero division" in c["body"] for c in c_view["comms"]))
+
+        a_view = dashboard_data.inspect_agent(self.root, fleet, agent="antigravity")
+        self.assertFalse(any("SECRET_OUTSIDE_DATA" in r.get("text", "") for r in a_view["reasoning"]))
+        self.assertEqual(a_view["transcripts"], [])
+        self.assertTrue(any("Extract baseline tables" in r["text"] for r in a_view["reasoning"]))
+        self.assertTrue(any(d["file"] == "src/train.py" for d in a_view["diffs"]))
+        self.assertTrue(any(c["tool"] == "invoke_subagent" for c in a_view["comms"]))
+
+        code, _, _ = live_runtime.run_tracked([sys.executable, "-c", "print('inspector-log-check')"],
+                                              self.root, source="codex", agent="codex-reviewer", task="audit check")
+        self.assertEqual(code, 0)
+        fleet = live_runtime.summarize_fleet(live_events.load_fleet(self.root))
+        x_view = dashboard_data.inspect_agent(self.root, fleet, agent="codex-reviewer")
+        self.assertTrue(any("inspector-log-check" in lg["text"] for lg in x_view["logs"]))
+
+        agy_tx = self.root / "transcript_full.jsonl"
+        agy_tx.write_text(
+            "\n".join([
+                json.dumps({"type": "SYSTEM_MESSAGE", "created_at": "2026-12-01T17:00:00Z", "content": ["noise"]}),
+                json.dumps({"type": "USER_INPUT", "created_at": "2026-12-01T17:00:01Z", "content": "Analyze gradient bound"}),
+                json.dumps({"type": "PLANNER_RESPONSE", "created_at": "2026-12-01T17:00:02Z", "model": "gemini-3", "thinking": "Clamp denominator to 1e-6.", "tool_calls": [{"name": "read_file", "args": {"Path": "src/loss.py"}}]}),
+                json.dumps({"type": "GENERIC", "created_at": "2026-12-01T17:00:03Z", "content": ["Created At: 2026-12-01", "Completed At: 2026-12-01"]}),
+                json.dumps({"type": "PLANNER_RESPONSE", "created_at": "2026-12-01T17:00:04Z", "model": "gemini-3", "thinking": "Checked bounds cleanly.", "content": "Done checking bounds."}),
+            ]) + "\n",
+            encoding="utf-8",
+        )
+        for empty_or_dup in ("", "Analyze gradient bound", "Analyze gradient bound", "Analyze gradient bound"):
+            live_events.process_antigravity_hook(self.root, {
+                "hookEventName": "PreInvocation", "conversationId": "agy-clean",
+                "modelName": "gemini-3", "lastUserInput": empty_or_dup, "transcriptPath": str(agy_tx),
+            })
+        fleet = live_runtime.summarize_fleet(live_events.load_fleet(self.root))
+        clean_view = dashboard_data.inspect_agent(self.root, fleet, agent="antigravity", session_id="agy-clean")
+        prompts = [r for r in clean_view["reasoning"] if r["role"] == "user"]
+        self.assertEqual(len(prompts), 1)
+        self.assertFalse(any("Created At:" in r.get("text", "") for r in clean_view["reasoning"]))
+        self.assertFalse(any(r.get("text") == "Antigravity reasoning" for r in clean_view["reasoning"]))
+        self.assertTrue(any(r["role"] == "thinking" and r["ts"] == "2026-12-01T17:00:02Z" for r in clean_view["reasoning"]))
+        self.assertTrue(any(r["role"] == "assistant" and "Done checking bounds." in r["text"] for r in clean_view["reasoning"]))
+        self.assertTrue(any(t["tool"] == "read_file" for t in clean_view["tools"]))
+
+        server = live_dashboard.start_server(self.root, port=0)
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        base = f"http://127.0.0.1:{server.server_address[1]}"
+        try:
+            live_resp = json.loads(urllib.request.urlopen(base + "/api/agent-inspector?agent=method-theorist").read())
+            self.assertFalse(live_resp["demo"])
+            self.assertTrue(live_resp["diffs"])
+            before = {p.relative_to(self.root): p.read_bytes() for p in self.root.rglob("*") if p.is_file()}
+            demo_resp = json.loads(urllib.request.urlopen(base + "/api/agent-inspector?demo=1&agent=antigravity").read())
+            self.assertTrue(demo_resp["demo"])
+            self.assertEqual(demo_resp["agent"], "antigravity")
+            after = {p.relative_to(self.root): p.read_bytes() for p in self.root.rglob("*") if p.is_file()}
+            self.assertEqual(before, after)
+        finally:
+            server.shutdown()
+            server.server_close()
+            thread.join(timeout=2)
+
+    def test_web_composer_projects_chatgpt_packing_and_verified_import(self) -> None:
+        server = live_dashboard.start_server(self.root, port=0)
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        base = f"http://127.0.0.1:{server.server_address[1]}"
+
+        def post(url: str, payload: dict) -> tuple[int, dict]:
+            req = urllib.request.Request(base + url, data=json.dumps(payload).encode("utf-8"), headers={"Content-Type": "application/json"})
+            try:
+                with urllib.request.urlopen(req, timeout=5) as resp:
+                    return resp.status, json.loads(resp.read())
+            except urllib.error.HTTPError as err:
+                return err.code, json.loads(err.read())
+
+        try:
+            code, created = post("/api/composer", {
+                "op": "create_project", "slug": "alpha-iou", "audit_mode": "fast",
+                "topic": "Scale-invariant IoU", "target_metric": "val_map", "direction": "maximize",
+            })
+            self.assertEqual(code, 200)
+            self.assertEqual(created["active_slug"], "alpha-iou")
+
+            snap = json.loads(urllib.request.urlopen(base + "/api/snapshot").read())
+            self.assertEqual(snap["state"]["project_slug"], "alpha-iou")
+            self.assertEqual(snap["state"]["stage"], "intake")
+
+            code, adv = post("/api/composer", {"op": "advance_stage"})
+            self.assertEqual(code, 200)
+            self.assertEqual(adv["stage"], "lit_review")
+
+            code, bad_tgt = post("/api/composer", {"op": "import_result", "target": "../secret.md", "content": "x"})
+            self.assertEqual(code, 400)
+            self.assertIn("không được phép", bad_tgt["message"])
+
+            alpha_root = self.root / "projects" / "alpha-iou"
+            (alpha_root / "literature" / "references.bib").write_text("@article{ciou2020, title={{CIoU Loss}}, year={2020}}\n", encoding="utf-8")
+
+            code, packed = post("/api/composer", {
+                "op": "pack_prompt", "target_brain": "chatgpt", "user_request": "Đề xuất loss mới tránh chia 0",
+                "include_artifacts": True, "save_to_handoff": True,
+            })
+            self.assertEqual(code, 200)
+            prompt = packed["packet"]["prompt"]
+            self.assertIn("CHATGPT WEB", prompt)
+            self.assertIn("ciou2020", prompt)
+            self.assertIn("Đề xuất loss mới tránh chia 0", prompt)
+            self.assertTrue((alpha_root / ".locks" / "next_prompt.md").is_file())
+
+            code, imp = post("/api/composer", {
+                "op": "import_result", "target": "method/proposal.md", "mode": "replace", "source_label": "chatgpt-web",
+                "content": "## Proposal\nOur method achieves SOTA 99.9% mAP without proof.\n",
+            })
+            self.assertEqual(code, 200)
+            self.assertFalse(imp["grounding"]["passed"])
+            self.assertGreater(imp["grounding"]["flagged_count"], 0)
+            self.assertTrue((alpha_root / "method" / "proposal.md").is_file())
+            self.assertFalse((self.root / "method" / "proposal.md").is_file())
+
+            inspector = json.loads(urllib.request.urlopen(base + "/api/agent-inspector?agent=lit-reviewer").read())
+            self.assertTrue(any(c.get("from_agent") == "chatgpt-web" for c in inspector["comms"]))
+
+            code, switched = post("/api/composer", {"op": "switch_project", "slug": "default"})
+            self.assertEqual(code, 200)
+            self.assertEqual(switched["active_slug"], "default")
+            snap_root = json.loads(urllib.request.urlopen(base + "/api/snapshot").read())
+            self.assertEqual(snap_root["state"]["project_slug"], "")
+        finally:
+            server.shutdown()
+            server.server_close()
+            thread.join(timeout=2)
+
+    def test_hook_cli_decodes_utf8_vietnamese_stdin_without_mojibake(self) -> None:
+        env = {k: v for k, v in os.environ.items() if k not in ("PYTHONUTF8", "PYTHONIOENCODING")}
+        text_vn = "làm 4. Có nên làm thêm ô nhập yêu cầu & gửi việc"
+        payload = json.dumps({
+            "hookEventName": "PreInvocation",
+            "conversationId": "conv-vn-1",
+            "modelName": "gemini-4",
+            "lastUserInput": text_vn,
+        }, ensure_ascii=False).encode("utf-8")
+        proc = subprocess.run(
+            [sys.executable, str(Path(__file__).resolve().parents[1] / "bin" / "live_events.py"),
+             "--root", str(self.root), "antigravity-hook", "--event", "PreInvocation"],
+            input=payload,
+            capture_output=True,
+            env=env,
+            timeout=10,
+        )
+        self.assertEqual(proc.returncode, 0)
+        events = list(dashboard_data.iter_records(self.root / ".locks" / "live_events.jsonl"))
+        self.assertEqual(events[-1]["task"], text_vn)
+        self.assertNotIn("Ã", events[-1]["task"])
+
+    def test_codex_and_claude_hook_configs_and_codex_cli_events(self) -> None:
+        lab_root = Path(__file__).resolve().parents[1]
+        codex_cfg = json.loads((lab_root / ".codex" / "hooks.json").read_text(encoding="utf-8"))
+        claude_cfg = json.loads((lab_root / ".claude" / "settings.json").read_text(encoding="utf-8"))
+        self.assertIn("hooks", codex_cfg)
+        self.assertIn("hooks", claude_cfg)
+        for ev_name in ("SessionStart", "UserPromptSubmit", "PreModelRequest", "PreToolUse", "PostToolUse", "Stop", "SessionEnd"):
+            self.assertIn(ev_name, codex_cfg["hooks"])
+        for ev_name in ("SessionStart", "UserPromptSubmit", "PreToolUse", "PostToolUse", "Stop", "SessionEnd"):
+            self.assertIn(ev_name, claude_cfg["hooks"])
+        for ev_name in ("PreToolUse", "PostToolUse"):
+            matchers = [g.get("matcher") for g in codex_cfg["hooks"][ev_name]]
+            self.assertIn(".*", matchers)
+            self.assertNotIn("*", matchers)
+
+        (self.root / ".codex").mkdir(parents=True, exist_ok=True)
+        (self.root / ".codex" / "hooks.json").write_text((lab_root / ".codex" / "hooks.json").read_text(encoding="utf-8"), encoding="utf-8")
+        (self.root / ".claude").mkdir(parents=True, exist_ok=True)
+        (self.root / ".claude" / "settings.json").write_text((lab_root / ".claude" / "settings.json").read_text(encoding="utf-8"), encoding="utf-8")
+        conns = {c["source"]: c for c in dashboard_data.connection_snapshot(self.root, {"instance_list": []})}
+        self.assertTrue(conns["codex"]["hook_configured"])
+        self.assertTrue(conns["claude"]["hook_configured"])
+
+        env = {k: v for k, v in os.environ.items() if k not in ("PYTHONUTF8", "PYTHONIOENCODING")}
+        script = str(lab_root / "bin" / "live_events.py")
+        patch_txt = "*** Begin Patch\n*** Update File: src/loss.py\n@@\n-den = w * h\n+den = (w * h).clamp(min=1e-6)\n*** End Patch"
+        codex_payloads = [
+            {"hook_event_name": "SessionStart", "session_id": "codex-s1", "model": "gpt-5.3-codex"},
+            {"hook_event_name": "UserPromptSubmit", "session_id": "codex-s1", "prompt": "Kiểm tra đạo hàm & zero division"},
+            {"hook_event_name": "PreModelRequest", "session_id": "codex-s1", "model": "gpt-5.3-codex"},
+            {"hook_event_name": "PreToolUse", "session_id": "codex-s1", "tool_name": "exec_command", "tool_input": {"cmd": "python bin/env_doctor.py"}},
+            {"hook_event_name": "PostToolUse", "session_id": "codex-s1", "tool_name": "exec_command", "tool_input": {"cmd": "python bin/env_doctor.py"}, "tool_response": {"stdout": "Summary: 0 error(s)"}},
+            {"hook_event_name": "PreToolUse", "session_id": "codex-s1", "tool_name": "apply_patch", "tool_input": {"input": patch_txt}},
+            {"hook_event_name": "Stop", "session_id": "codex-s1", "last_assistant_message": "Đã kiểm tra xong gradient."},
+        ]
+        for pl in codex_payloads:
+            proc = subprocess.run(
+                [sys.executable, script, "--root", str(self.root), "codex-hook"],
+                input=json.dumps(pl, ensure_ascii=False).encode("utf-8"),
+                capture_output=True,
+                env=env,
+                timeout=10,
+            )
+            self.assertEqual(proc.returncode, 0)
+            self.assertEqual(proc.stdout.decode("utf-8", "replace").strip(), "{}")
+
+        fleet = live_runtime.summarize_fleet(live_events.load_fleet(self.root))
+        x_view = dashboard_data.inspect_agent(self.root, fleet, agent="codex-reviewer")
+        self.assertTrue(any(i.get("source") == "codex" and i.get("session_id") == "codex-s1" for i in x_view["instances"]))
+        self.assertTrue(any(r.get("role") == "user" and "Kiểm tra đạo hàm & zero division" in r.get("text", "") for r in x_view["reasoning"]))
+        self.assertTrue(any(r.get("role") == "assistant" and "Đã kiểm tra xong gradient." in r.get("text", "") for r in x_view["reasoning"]))
+        self.assertTrue(any(d.get("file") == "src/loss.py" and d.get("tool") == "apply_patch" and any(h.get("new") == "den = (w * h).clamp(min=1e-6)" for h in d.get("hunks", [])) for d in x_view["diffs"]))
+        self.assertTrue(any(t.get("tool") == "exec_command" and "env_doctor.py" in t.get("args_preview", "") and "0 error(s)" in t.get("output_preview", "") for t in x_view["tools"]))
+
+        end_proc = subprocess.run(
+            [sys.executable, script, "--root", str(self.root), "codex-hook"],
+            input=json.dumps({"hook_event_name": "SessionEnd", "session_id": "codex-s1"}).encode("utf-8"),
+            capture_output=True,
+            env=env,
+            timeout=10,
+        )
+        self.assertEqual(end_proc.returncode, 0)
+        ended_fleet = live_runtime.summarize_fleet(live_events.load_fleet(self.root))
+        ended_codex = [i for i in ended_fleet["instance_list"] if i.get("session_id") == "codex-s1"]
+        self.assertEqual(len(ended_codex), 1)
+        self.assertEqual(ended_codex[0]["status"], "DONE")
+
+        claude_up = subprocess.run(
+            [sys.executable, script, "--root", str(self.root), "hook"],
+            input=json.dumps({"hook_event_name": "UserPromptSubmit", "session_id": "claude-s1", "prompt": "Thiết kế phương pháp mới"}, ensure_ascii=False).encode("utf-8"),
+            capture_output=True,
+            env=env,
+            timeout=10,
+        )
+        self.assertEqual(claude_up.returncode, 0)
+        claude_end = subprocess.run(
+            [sys.executable, script, "--root", str(self.root), "hook"],
+            input=json.dumps({"hook_event_name": "SessionEnd", "session_id": "claude-s1"}).encode("utf-8"),
+            capture_output=True,
+            env=env,
+            timeout=10,
+        )
+        self.assertEqual(claude_end.returncode, 0)
+        ended_claude_fleet = live_runtime.summarize_fleet(live_events.load_fleet(self.root))
+        c_inst = [i for i in ended_claude_fleet["instance_list"] if i.get("session_id") == "claude-s1"]
+        self.assertEqual(len(c_inst), 1)
+        self.assertEqual(c_inst[0]["status"], "DONE")
+
+    def test_codex_and_claude_rollout_discovery_and_transcript_parsing(self) -> None:
+        base_ext = self.root.parent / "ext_sessions_fixture"
+        codex_day = base_ext / "codex_sessions" / "2026" / "12" / "02"
+        codex_day.mkdir(parents=True, exist_ok=True)
+        claude_proj = base_ext / "claude_projects" / "proj-match"
+        claude_other = base_ext / "claude_projects" / "proj-other"
+        claude_proj.mkdir(parents=True, exist_ok=True)
+        claude_other.mkdir(parents=True, exist_ok=True)
+
+        codex_match = codex_day / "rollout-match.jsonl"
+        codex_match.write_text(
+            "\n".join([
+                json.dumps({"timestamp": "2026-12-02T01:00:00Z", "type": "session_meta", "payload": {"session_id": "cx-ext-1", "cwd": str(self.root)}}),
+                json.dumps({"timestamp": "2026-12-02T01:00:01Z", "type": "turn_context", "payload": {"cwd": str(self.root), "model": "gpt-5.3-codex"}}),
+                json.dumps({"timestamp": "2026-12-02T01:00:02Z", "type": "response_item", "payload": {"type": "message", "role": "developer", "content": [{"type": "input_text", "text": "SYSTEM_INSTRUCTIONS_NOISE"}]}}),
+                json.dumps({"timestamp": "2026-12-02T01:00:03Z", "type": "response_item", "payload": {"type": "reasoning", "summary": [{"type": "summary_text", "text": "Checking Cauchy-Schwarz bound."}], "encrypted_content": "gAAAAAB_ENCRYPTED_BLOB"}}),
+                json.dumps({"timestamp": "2026-12-02T01:00:04Z", "type": "response_item", "payload": {"type": "message", "role": "user", "content": [{"type": "input_text", "text": "Audit loss stability"}]}}),
+                json.dumps({"timestamp": "2026-12-02T01:00:05Z", "type": "response_item", "payload": {"type": "custom_tool_call", "name": "apply_patch", "input": "*** Begin Patch\n*** Update File: method/formula.py\n@@\n-x / d\n+x / d.clamp(min=1e-6)\n*** End Patch"}}),
+                json.dumps({"timestamp": "2026-12-02T01:00:06Z", "type": "response_item", "payload": {"type": "message", "role": "assistant", "content": [{"type": "output_text", "text": "Patched denominator clamp."}]}}),
+                json.dumps({"timestamp": "2026-12-02T01:00:07Z", "type": "event_msg", "payload": {"type": "token_count", "info": {"total_tokens": 999}}}),
+                json.dumps({"timestamp": "2026-12-02T01:00:08Z", "type": "event_msg", "payload": {"type": "task_complete", "last_agent_message": "Patched denominator clamp."}}),
+            ]) + "\n",
+            encoding="utf-8",
+        )
+        codex_other = codex_day / "rollout-other.jsonl"
+        codex_other.write_text(
+            "\n".join([
+                json.dumps({"timestamp": "2026-12-02T01:00:00Z", "type": "session_meta", "payload": {"session_id": "cx-other", "cwd": str(self.root.parent / "unrelated-repo")}}),
+                json.dumps({"timestamp": "2026-12-02T01:00:01Z", "type": "response_item", "payload": {"type": "message", "role": "user", "content": [{"type": "input_text", "text": "UNRELATED_CODEX_PROMPT"}]}}),
+            ]) + "\n",
+            encoding="utf-8",
+        )
+
+        claude_match = claude_proj / "cl-ext-1.jsonl"
+        claude_match.write_text(
+            "\n".join([
+                json.dumps({"type": "permission-mode", "permissionMode": "default"}),
+                json.dumps({"type": "file-history-snapshot", "snapshot": {"trackedFileBackups": {}}}),
+                json.dumps({"type": "attachment", "attachment": {"type": "hook_context"}}),
+                json.dumps({"type": "user", "cwd": str(self.root), "sessionId": "cl-ext-1", "timestamp": "2026-12-02T01:00:01Z", "message": {"role": "user", "content": [{"type": "text", "text": "Design method proposal"}]}}),
+                json.dumps({"type": "user", "cwd": str(self.root), "sessionId": "cl-ext-1", "timestamp": "2026-12-02T01:00:02Z", "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "t1", "content": "RAW_TOOL_DUMP"}]}}),
+                json.dumps({"type": "assistant", "cwd": str(self.root), "sessionId": "cl-ext-1", "timestamp": "2026-12-02T01:00:03Z", "message": {"model": "claude-opus-4-5", "role": "assistant", "content": [{"type": "thinking", "thinking": "Verify convexity condition."}, {"type": "text", "text": "Drafted method section."}, {"type": "tool_use", "name": "Edit", "input": {"file_path": "method/proposal.md"}}]}}),
+            ]) + "\n",
+            encoding="utf-8",
+        )
+        claude_other_f = claude_other / "cl-other.jsonl"
+        claude_other_f.write_text(
+            json.dumps({"type": "user", "cwd": str(self.root.parent / "unrelated-claude"), "sessionId": "cl-other", "timestamp": "2026-12-02T01:00:01Z", "message": {"role": "user", "content": "UNRELATED_CLAUDE_PROMPT"}}) + "\n",
+            encoding="utf-8",
+        )
+
+        empty_fleet = live_runtime.summarize_fleet(live_events.load_fleet(self.root))
+        x_view = dashboard_data.inspect_agent(
+            self.root,
+            empty_fleet,
+            agent="codex-reviewer",
+            codex_dir=base_ext / "codex_sessions",
+            claude_dir=base_ext / "claude_projects",
+        )
+        self.assertEqual(x_view["seat"].get("model"), "gpt-5.3-codex")
+        self.assertTrue(any(i.get("session_id") == "cx-ext-1" for i in x_view["instances"]))
+        self.assertFalse(any(i.get("session_id") == "cx-other" for i in x_view["instances"]))
+        self.assertTrue(any(r.get("role") == "thinking" and "Checking Cauchy-Schwarz bound." in r.get("text", "") for r in x_view["reasoning"]))
+        self.assertTrue(any(r.get("role") == "user" and "Audit loss stability" in r.get("text", "") for r in x_view["reasoning"]))
+        patched_replies = [r for r in x_view["reasoning"] if r.get("role") == "assistant" and "Patched denominator clamp." in r.get("text", "")]
+        self.assertEqual(len(patched_replies), 1)
+        self.assertFalse(any("SYSTEM_INSTRUCTIONS_NOISE" in r.get("text", "") or "gAAAAAB_ENCRYPTED_BLOB" in r.get("text", "") or "UNRELATED_CODEX_PROMPT" in r.get("text", "") for r in x_view["reasoning"]))
+        self.assertTrue(any(t.get("tool") == "apply_patch" for t in x_view["tools"]))
+        self.assertTrue(any(d.get("file") == "method/formula.py" and any(h.get("new") == "x / d.clamp(min=1e-6)" for h in d.get("hunks", [])) for d in x_view["diffs"]))
+
+        c_view = dashboard_data.inspect_agent(
+            self.root,
+            empty_fleet,
+            agent="coordinator",
+            codex_dir=base_ext / "codex_sessions",
+            claude_dir=base_ext / "claude_projects",
+        )
+        self.assertEqual(c_view["seat"].get("model"), "claude-opus-4-5")
+        self.assertTrue(any(i.get("session_id") == "cl-ext-1" for i in c_view["instances"]))
+        self.assertFalse(any(i.get("session_id") == "cl-other" for i in c_view["instances"]))
+        self.assertTrue(any(r.get("role") == "user" and "Design method proposal" in r.get("text", "") for r in c_view["reasoning"]))
+        self.assertTrue(any(r.get("role") == "thinking" and "Verify convexity condition." in r.get("text", "") for r in c_view["reasoning"]))
+        self.assertTrue(any(r.get("role") == "assistant" and "Drafted method section." in r.get("text", "") for r in c_view["reasoning"]))
+        self.assertFalse(any("RAW_TOOL_DUMP" in r.get("text", "") or "UNRELATED_CLAUDE_PROMPT" in r.get("text", "") for r in c_view["reasoning"]))
+        self.assertTrue(any(t.get("tool") == "Edit" for t in c_view["tools"]))
+
 
 if __name__ == "__main__":
     unittest.main()

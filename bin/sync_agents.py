@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import argparse
+import json
 import re
 import shutil
 from pathlib import Path
@@ -47,7 +48,13 @@ def _parse_frontmatter(text: str) -> tuple[dict[str, str], str]:
     for line in m.group(1).splitlines():
         if ":" in line:
             k, v = line.split(":", 1)
-            meta[k.strip()] = v.strip()
+            value = v.strip()
+            if value.startswith('"'):
+                try:
+                    value = json.loads(value)
+                except ValueError:
+                    pass
+            meta[k.strip()] = value
     return meta, m.group(2).lstrip()
 
 
@@ -67,13 +74,13 @@ def sync_roles(root: Path) -> list[str]:
         meta, body = _parse_frontmatter(raw)
         name = meta.get("name") or agent_file.stem
         desc = meta.get("description") or ""
-        claude_model = meta.get("model") or "sonnet"
+        claude_model = meta.get("model") or "inherit CLI configuration (runtime model unknown)"
 
         role_md = (
             f"# Role Playbook: `{name}` (Codex CLI Mirror)\n\n"
             f"> Synced automatically from `.claude/agents/{agent_file.name}` by `bin/sync_agents.py`.\n"
             f"> **Description:** {desc}\n"
-            f"> **Claude Model Hint:** `{claude_model}` (use current Codex reasoning profile when running via `codex`)\n\n"
+            f"> **Declared model hint:** `{claude_model}`; metadata does not select or verify the dispatched backend model.\n\n"
             f"{body.rstrip()}\n"
         )
         atomic_write_text(dst_root / agent_file.name, role_md)

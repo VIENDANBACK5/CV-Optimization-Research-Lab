@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Kiểm toán bộ prompt Tri-Brain</title><style>
+*{box-sizing:border-box}body{max-width:1120px;margin:auto;padding:36px 24px;background:#f6f4ef;color:#24221e;font:16px/1.65 system-ui,sans-serif}h1{font:500 clamp(30px,5vw,46px)/1.15 Georgia,serif}h2{font-size:24px;margin-top:40px}h3{font-size:19px;margin-top:28px}.lead{font-size:20px;color:#4a463e}.meta,small{color:#6b665b;font-size:14px}.callout{padding:18px 22px;border-left:4px solid #b87d26;background:white;border-radius:6px;margin:20px 0}.good{border-color:#3d8a5e}.table-wrap{overflow:auto}table{border-collapse:collapse;width:100%;font-size:14px;background:white}th,td{padding:12px 14px;border-bottom:1px solid #e2ded4;text-align:left;vertical-align:top}th{background:#ece8df}code,pre{font:13px/1.6 ui-monospace,Consolas,monospace}code{overflow-wrap:anywhere}pre{white-space:pre-wrap;overflow-wrap:anywhere;padding:16px;background:white;border:1px solid #e2ded4;border-radius:8px}li{margin:8px 0}a{color:#2b6fd6}.severity{color:#a1442e;font-weight:700}
+</style></head><body>
+<p class="meta">CV &amp; Optimization Research Lab · 02/12/2026 · Prompt commit 4361bbe + harness trong working tree tại thời điểm kiểm tra</p>
+<h1>Prompt tốt hơn về kỷ luật; các nhãn xác minh và cổng quyết định chưa đáng tin tương ứng.</h1>
+<p class="lead">Bộ 7 role + 7 skill tạo nền làm việc hữu ích: phân vai, dẫn nguồn, falsification, giữ kết quả âm, kiểm tra dữ liệu và giới hạn kết luận. Khoảng trống lớn nhất hiện nằm giữa lời nhắc và hành vi được code cưỡng chế.</p>
+<div class="callout"><strong>Kết luận:</strong> phù hợp làm playbook cho nghiên cứu có người giám sát. Chưa nên coi <code>verified</code>, <code>GO</code> hoặc <code>PASS</code> là xác nhận khoa học độc lập. Có các phản ví dụ deterministic tái hiện được, không chỉ là lo ngại về việc LLM quên làm theo prompt.</div>
+
+<h2>Phạm vi và cách kiểm tra</h2>
+<ul>
+<li>Đọc toàn bộ 7 role trong <code>.claude/agents/</code>, 7 skill trong <code>.claude/skills/</code> và đối chiếu mirror <code>.agents/</code>. Cả 14 bản đều khớp.</li>
+<li>Đọc đường thực thi trong <code>orchestrator.py</code>, <code>knowledge.py</code>, <code>exp_runner.py</code>, <code>paper_audit.py</code>, <code>src/sanity.py</code> và các kiểm thử liên quan.</li>
+<li>Chạy probe với tài liệu, điểm review và kết quả giả lập trong fixture độc lập; không gọi model trả phí và không chạy train. Kết quả máy đọc được: <a href="prompt_audit_results.json">prompt_audit_results.json</a>, có hash SHA-256 của code đã kiểm tra.</li>
+<li>Bộ prompt có <strong>460 dòng, 43.575 ký tự</strong>. Đếm tham chiếu bằng <code>cl100k_base</code> cho <strong>16.374 token</strong>; đây không phải số token thực của Claude/Gemini. Không mặc định tất cả 14 file cùng được nạp vào một pha.</li>
+<li>Kiểm tra chỉ đánh giá thiết kế prompt và hợp đồng với harness; chưa đo tỷ lệ tuân thủ thực tế của ba model trên một tập nhiệm vụ nghiên cứu.</li>
+</ul>
+
+<h2>Những điểm nên giữ</h2>
+<div class="table-wrap"><table><thead><tr><th>Thành phần</th><th>Điểm tốt</th><th>Điều cần làm rõ</th></tr></thead><tbody>
+<tr><td>Antigravity Scout</td><td>Tìm nguồn, nạp PDF, chuẩn bị baseline, kiểm tra hình; tránh lẫn với thiết kế method.</td><td>Cache là tối ưu truy xuất, không thay thế kiểm chứng nội dung.</td></tr>
+<tr><td>Lit Reviewer</td><td>Yêu cầu BibKey/vị trí nguồn cho số liệu và tổ chức survey theo dòng phương pháp.</td><td>Hai API có thể trả về cùng một paper; không tương đương hai bằng chứng độc lập hỗ trợ claim.</td></tr>
+<tr><td>Paper Analyst</td><td>Phân loại giả thiết, kiểm tra biên và đặt kill criterion; tránh dựng nhược điểm giả cho paper.</td><td>Tìm kiếm prior-art giúp đánh giá độ mới, không chứng minh chắc chắn chưa có ai làm.</td></tr>
+<tr><td>Method Theorist</td><td>Tách kiến thức kế thừa với giả thuyết mới; có falsification và kế hoạch ablation.</td><td>Không buộc giả thuyết mới phải có nguồn đã chứng minh chính kết quả dự kiến. Có thể ghi chưa kiểm chứng.</td></tr>
+<tr><td>Critic Gate</td><td>Không sửa hộ tác giả; có evidence_span và sáu chiều đánh giá.</td><td>Trước thực nghiệm nên duyệt tính hợp lệ của kế hoạch; sau thực nghiệm mới duyệt bằng chứng kết quả.</td></tr>
+<tr><td>Experiment Coder</td><td>Khóa đánh giá, sanity, seed định trước, giữ run lỗi và ghi commit.</td><td>Cần protocol bất biến gắn với run cụ thể và tiêu chí quyết định được code kiểm tra.</td></tr>
+<tr><td>Paper Writer</td><td>Tách confirmatory/exploratory, có limitations, đối chiếu số liệu và hình.</td><td>Phong cách abstract 5 câu là lựa chọn biên tập; không phải chuẩn bắt buộc của mọi venue.</td></tr>
+</tbody></table></div>
+
+<h2>Các lỗi ưu tiên cao đã tái hiện</h2>
+<h3><span class="severity">P0 · 1.</span> Kho dùng chung có thể biến thông tin chưa xác minh thành “verified”</h3>
+<p><code>knowledge.py:198–239</code> kiểm tra claim đủ dài và chuỗi nguồn có dạng URL/đường dẫn, rồi lưu <code>status="verified"</code>. Hàm không xác nhận tệp tồn tại hoặc nội dung nguồn hỗ trợ claim. <code>verify_claim</code> dùng giao từ khóa với title/abstract/cache, không kiểm tra suy luận khoa học.</p>
+<pre>Input fixture:
+source = experiments/missing/metrics.json  (không tồn tại)
+Kết quả add-fact: status = verified
+Kết quả verify-claim sau đó: INTERNAL_MATCH</pre>
+<p><strong>Hậu quả:</strong> thông tin chưa kiểm chứng có thể được tái sử dụng qua nhiều dự án như tri thức đã xác minh. Đây là vấn đề chính sách gắn nhãn, không chỉ là chất lượng tìm kiếm.</p>
+<p><strong>Đề xuất:</strong> lưu mặc định <code>unverified</code>; yêu cầu evidence locator, hash, người/công cụ kiểm chứng và kết quả đọc nguồn trước khi nâng lên <code>supported</code>. <code>INTERNAL_MATCH</code> chỉ là “đã tìm thấy bản ghi liên quan”.</p>
+
+<h3><span class="severity">P0 · 2.</span> Điểm D1–D6 không cưỡng chế phán quyết GO</h3>
+<p>Prompt <code>critic-gate.md:28</code> yêu cầu mọi chiều ≥ 3, trung bình ≥ 3,8 và không có critical. Trong <code>orchestrator.py:819–840</code>, code đọc điểm nhưng quyết định theo dòng <code>VERDICT</code>.</p>
+<pre>Input fixture: D1=1 D2=1 D3=1 D4=1 D5=1 D6=1
+              VERDICT: GO
+Kết quả: verdict=GO; research_state.gate_decision=GO</pre>
+<p><strong>Đề xuất:</strong> một report có cấu trúc gồm đủ sáu điểm, danh sách issue có severity/evidence, trạng thái review và hash của tài liệu được duyệt. Code tự tính GO; thiếu trường, điểm thấp hoặc còn critical phải chặn dù LLM viết GO.</p>
+
+<h3><span class="severity">P0 · 3.</span> Agent và orchestrator cùng gọi advance có thể bỏ qua checkpoint</h3>
+<p><code>antigravity-scout.md:29</code> bắt agent gọi <code>advance</code> trước khi dừng; skill coordinator cũng gọi nó ở nhiều bước. <code>run_loop</code> giữ biến pha trước dispatch rồi tiếp tục tự advance dựa trên pha đó.</p>
+<pre>Ban đầu: lit_review
+Agent hoàn thành tài liệu và tự advance: lit_review → gap_analysis
+Outer loop còn giữ stage=lit_review, tiếp tục advance: gap_analysis → method
+Kết quả: đi thẳng tới method, không hiện checkpoint gap_analysis → method.</pre>
+<p><strong>Đề xuất:</strong> khi chạy dưới orchestrator, agent chỉ xuất artifact và <code>READY_FOR_REVIEW</code>. Chỉ orchestrator được chuyển pha. Dùng expected_stage/state_version để từ chối cập nhật khi state đã thay đổi; ghi nhận phê duyệt của người dùng tại checkpoint.</p>
+
+<h3><span class="severity">P1 · 4.</span> Schema provenance trong prompt và bộ check-doc không thống nhất</h3>
+<div class="table-wrap"><table><thead><tr><th>Input fixture</th><th>Kết quả hiện tại</th><th>Vấn đề</th></tr></thead><tbody>
+<tr><td><code>[SELF-GENERATED] ... .locks/claim_check_....md</code></td><td>FAIL</td><td>Đúng dạng liên kết được skill gợi ý nhưng regex không coi đường dẫn report đó là nguồn.</td></tr>
+<tr><td><code>[SELF-GENERATED] ... [SOURCE: missing.md]</code></td><td>PASS</td><td>Thẻ nguồn trỏ tới tệp không có vẫn được nhận.</td></tr>
+<tr><td><code>mAP is 99.9 [FROM-PAPER: key]</code></td><td>FAIL</td><td>Thẻ FROM-PAPER được prompt yêu cầu nhưng không được nhận diện như SOURCE.</td></tr>
+<tr><td>Claim hội tụ không có nhãn hoặc từ khóa số liệu</td><td>PASS</td><td>Không có kiểm tra ngữ nghĩa cho claim chưa gắn nhãn.</td></tr>
+</tbody></table></div>
+<p><strong>Đề xuất:</strong> tách <em>loại claim</em>, <em>nguồn gốc</em>, <em>trạng thái bằng chứng</em> và <em>kết quả tìm prior-art</em>. Một hypothesis hợp lệ được phép chưa chứng minh; điều phải chặn là trình bày nó như kết quả đã được hỗ trợ.</p>
+
+<h3><span class="severity">P1 · 5.</span> Các cổng thực nghiệm và paper yếu hơn lời mô tả</h3>
+<ul>
+<li><code>--fair-budget</code>: candidate thiếu <code>params_m/flops_g/epochs</code> trả về danh sách lỗi rỗng ngay cả khi baseline có đủ. Chưa so khớp backbone, augmentation, optimizer, cấu hình hay wall-clock như một số prompt mô tả.</li>
+<li><code>multi_seed_verified</code> là cờ toàn dự án. Fixture baseline có nhiều seed nhưng best candidate chỉ có một seed vẫn dẫn tới <code>CONCLUDE</code> khi cờ đang true. Cần liên kết với đúng hypothesis/code/eval/run và tập seed của đối chứng.</li>
+<li><code>audit=strict</code> chưa tự bật <code>paper_audit(strict_rigor=True)</code>; code gọi mặc định, và thiếu multi-seed/eval lock chỉ tạo warning. <code>--require-multiseed</code> là lựa chọn riêng.</li>
+<li>VLM helper hiện xuất prompt kiểm tra hình. Chưa có report kết quả gắn hash từng figure/PDF làm điều kiện bắt buộc của PASS.</li>
+</ul>
+<p><strong>Đề xuất:</strong> định nghĩa rõ invariant cho fast/strict. Fast được giảm độ bao phủ, không được bỏ kiểm tra thật/giả của nguồn hay số liệu. Strict cần có bằng chứng theo đúng run; thiếu số liệu chi phí phải là unknown hoặc lỗi thay vì xem như đạt.</p>
+
+<h3><span class="severity">P1 · 6.</span> “100% grounded numbers” hiện chỉ được kiểm tra một phần</h3>
+<p><code>paper_audit.py:46–111</code> gom số từ các log vào một tập chung, rồi kiểm tra số thập phân trong bảng có gần một giá trị nào đó hay không. Không ràng buộc từng ô với đúng method/dataset/metric/run; hàng có <code>\cite</code> được bỏ qua.</p>
+<pre>Logged: Method A=50.0; Method B=60.0
+Bảng tráo số A=60.0, B=50.0: không có số bị flag.
+Hàng “Our method \cite{fixture} &amp; 999.0”: không có số bị flag.</pre>
+<p><strong>Đề xuất:</strong> mỗi ô kết quả liên kết một record có run_id, metric_key, dataset/split, aggregation và nguồn chính xác. Kiểm riêng kết quả của tác giả với số trích từ literature; không miễn cả hàng vì có citation.</p>
+
+<h2>Những câu trong prompt nên thay</h2>
+<div class="table-wrap"><table><thead><tr><th>Câu/ý hiện tại</th><th>Vấn đề</th><th>Cách diễn đạt đề xuất</th></tr></thead><tbody>
+<tr><td>Cache fresh thì cấm đọc lại nguồn</td><td>Fresh được tính theo thời gian lưu; không đảm bảo digest đúng, đủ giả thiết hoặc phù hợp claim mới.</td><td>Ưu tiên digest; mở đúng trang/đoạn gốc khi kiểm chứng công thức, số liệu, giả thiết hoặc khi có nghi ngờ.</td></tr>
+<tr><td>verify-claim để xác nhận tính mới/chắc chắn không trùng</td><td>Tìm kiếm không chứng minh được không tồn tại prior-art; ngưỡng overlap chỉ là heuristic.</td><td>Ghi tập nguồn, truy vấn, thời điểm và các related work gần nhất; kết luận “chưa tìm thấy trong phạm vi đã tìm”.</td></tr>
+<tr><td>Reflect phải ghi nguyên nhân thật sau mỗi run</td><td>Một run thua thường chưa phân biệt được các nguyên nhân. Ép giải thích dễ sinh câu chuyện hậu kiểm.</td><td>Tách quan sát, giả thuyết nguyên nhân và phép thử phân biệt; được ghi “chưa rõ nguyên nhân”.</td></tr>
+<tr><td>Bỏ thành phần mà metric ngang nhau là thắng</td><td>Runner hiện chỉ xét metric tốt hơn; ngang metric bị DISCARD_NO_GAIN dù đơn giản hơn.</td><td>Định nghĩa trước practical-equivalence margin và chi phí/độ phức tạp; runner thực thi cùng quy tắc.</td></tr>
+<tr><td>Mọi tham số mới phải có gradient khác 0 trên một batch</td><td>Gradient 0 có thể hợp lệ với nhánh thưa, ReLU hoặc input cụ thể. Helper chỉ cảnh báo zero-grad, khác với câu trong skill.</td><td>Xác định tập tham số và đường tính toán dự kiến; phân biệt grad=None với grad=0; thử batch đủ bao phủ.</td></tr>
+<tr><td>BF16/FP16 được sanity helper kiểm tra, chỉ cần eps ≥ 1e-6</td><td>Helper hiện hard-code autocast float16. Một epsilon chung không đảm bảo ổn định cho mọi phép chia/chuẩn dữ liệu.</td><td>Kiểm dtype thực tế và từng phép toán rủi ro; nêu miền dữ liệu, cách tích lũy FP32 hoặc giới hạn số học phù hợp.</td></tr>
+<tr><td>Mọi con số trong paper đều phải từ log dự án</td><td>Paper còn có số liệu literature, kích thước dataset, siêu tham số và hằng số toán học.</td><td>Phân loại con số theo nguồn: kết quả của mình, kết quả bên ngoài, cấu hình, định nghĩa. Mỗi loại có cách kiểm tương ứng.</td></tr>
+</tbody></table></div>
+
+<h2>Kiến trúc prompt đề xuất</h2>
+<ol>
+<li><strong>Một hợp đồng chung ngắn:</strong> ranh giới quyền ghi, điều kiện đọc nguồn, quy tắc evidence và quy tắc chuyển pha. Đưa trực tiếp vào prompt dispatch; tránh chép check-in/check-out nhiều nơi rồi sửa lệch.</li>
+<li><strong>Role chỉ chứa phần riêng:</strong> input bắt buộc, đường dẫn được phép sửa, output schema, tiêu chí hoàn tất và cách báo blocked. Tách review kế hoạch trước train với review bằng chứng sau train.</li>
+<li><strong>Schema claim thống nhất:</strong> claim_id, loại claim, provenance, trạng thái supported/refuted/inconclusive/unverified, evidence locator/hash và người kiểm chứng.</li>
+<li><strong>Protocol đóng băng trước run:</strong> hypothesis_id, code/eval/data hashes, metric/direction, seeds, baseline, ngân sách, stopping rule và tiêu chí bác bỏ. Exploratory được phép thay đổi nhưng phải có phiên bản mới.</li>
+<li><strong>Model routing có hiệu lực:</strong> metadata flash/haiku/sonnet trong role không được dispatch chuyển thành <code>--model</code> trong probe hiện tại. Cấu hình riêng model theo backend; kiểm tính hợp lệ của alias. Tên role không tự đảm bảo tiết kiệm quota.</li>
+<li><strong>Progressive disclosure:</strong> nạp một role và các skill đúng pha; mở reference khi cần. Đo token theo bundle thực tế, không tối ưu bằng số dòng.</li>
+</ol>
+
+<h2>Đối chiếu với các nguồn gốc</h2>
+<p><a href="https://github.com/karpathy/autoresearch/blob/master/program.md">Karpathy program.md</a> có eval bất biến, fixed-time budget và simplicity criterion. Repo của mình đang chuyển các ý đó sang bối cảnh CV; cần ghi đây là sự điều chỉnh thay vì coi mọi chi tiết như tiêu chuẩn chung.</p>
+<p><a href="https://github.com/Human-Agent-Society/CORAL/blob/main/plugin/skills/running-coral-experiments/references/steering.md">CORAL steering</a> có manager chủ động chèn reflect/consolidate/pivot theo nhịp đánh giá. Viết lời nhắc ba bước chưa tạo ra mức điều phối được cưỡng chế tương đương.</p>
+<p><a href="https://github.com/aiming-lab/AutoResearchClaw/blob/main/README.md">AutoResearchClaw</a> mô tả xác minh citation nhiều lớp và relevance. Một URL có hình thức đúng hoặc hai API trả kết quả chưa đủ để chứng minh claim được nguồn hỗ trợ.</p>
+<p><a href="https://github.com/SakanaAI/AI-Scientist-v2/blob/main/ai_scientist/perform_vlm_review.py">AI-Scientist-v2 VLM review</a> có lời gọi model đọc hình và đầu ra review có cấu trúc. Helper xuất prompt của repo hiện mới chuẩn bị bước này; chưa phải bằng chứng review đã xảy ra.</p>
+<p>Skill Orchestra cục bộ <code>rigor-reviewer/SKILL.md</code> nêu rõ ARA Level 2 là đánh giá ngữ nghĩa sau Level 1. Bộ prompt hiện dùng sáu chiều đã điều chỉnh cho CV, chưa phải triển khai toàn bộ ARA artifact/schema hoặc cấp chứng nhận ARA.</p>
+
+<h2>Thứ tự sửa nên làm</h2>
+<ol>
+<li>Khóa quyền sở hữu chuyển pha và kiểm điểm/phán quyết bằng code.</li>
+<li>Thống nhất provenance schema; bỏ auto-verified; tách tìm tài liệu với xác nhận nội dung.</li>
+<li>Ràng buộc baseline, multi-seed, ngân sách và số liệu paper theo run; làm strict thực sự có hiệu lực.</li>
+<li>Rút gọn câu tuyệt đối dễ sai, thống nhất model routing, rồi đo hiệu quả token và tỷ lệ tuân thủ.</li>
+</ol>
+<p>Các test hiện có kiểm tra nhiều đường chạy hữu ích nhưng chưa phủ các phản ví dụ trên. Nên thêm regression test và một bộ đánh giá hành vi prompt: nguồn giả, cache sai, giả thuyết mới chưa chứng minh, reviewer GO mâu thuẫn điểm, metric bị tráo, thiếu chi phí, tốt nhất mới chưa multi-seed và agent tự chuyển pha.</p>
+<p class="meta">Lượt này chỉ tạo báo cáo và probe; không sửa role, skill hay logic harness. Một bản ghi giả do lần probe đầu trỏ nhầm lab root đã được xóa; probe đã chạy lại với marker lab độc lập dưới .locks. Không giữ dữ liệu giả trong kho shared.</p>
+</body></html>

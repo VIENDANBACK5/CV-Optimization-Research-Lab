@@ -1,0 +1,72 @@
+{
+  "timestamp_utc": "2026-12-01T18:01:32+00:00",
+  "full_python": {
+    "total": 49,
+    "passed": 48,
+    "skipped": 1
+  },
+  "focused_python": {
+    "total": 15,
+    "passed_suite": true
+  },
+  "javascript": {
+    "total": 20,
+    "passed": 20
+  },
+  "skills_validated": 7,
+  "roles_body_parity": 7,
+  "prompt_files": 14,
+  "prompt_lines": 199,
+  "environment": {
+    "errors": 0,
+    "warnings": 1,
+    "torch_available": false,
+    "latex_compiler_available": false
+  },
+  "changes": [
+    {
+      "area": "Quyền chuyển pha",
+      "result": "Agent do controller gọi bị chặn sửa stage/gate qua helper; trạng thái được kiểm lại sau dispatch và so sánh phiên bản trước advance. Checkpoint giữ ở controller."
+    },
+    {
+      "area": "Claim và kho tri thức",
+      "result": "add-fact mặc định unverified. Claim có kind/status, hypothesis có tiêu chí bác bỏ. Supported/refuted cần artifact, hash, locator, nguyên văn và reviewer. Nguồn giả không tự trở thành verified."
+    },
+    {
+      "area": "GO/NO-GO",
+      "result": "Controller tính từ review JSON: strict đủ D1–D6, mỗi điểm >=3, mean >=3.8; fast vẫn cần D4. Critical/major chưa xử lý chặn GO. Hash đầu vào thay đổi làm review hết hiệu lực."
+    },
+    {
+      "area": "Thực nghiệm",
+      "result": "Fair-budget chặn thiếu params/FLOPs/epochs, kể cả từng seed. Xác nhận gắn đúng best_run_id, protocol, command/code snapshot, giả thuyết khai báo trước, baseline ghép cặp, seed, dataset/split và eval lock hiện tại."
+    },
+    {
+      "area": "Winner và kết luận",
+      "result": "Không lấy multi-seed từ run khác. Xác nhận cùng code/command dùng mean mới kể cả thấp hơn điểm khám phá. Sửa eval, protocol, metrics hoặc giả thuyết làm mất hiệu lực. CONCLUDE so với baseline đã khai báo."
+    },
+    {
+      "area": "Paper và hình",
+      "result": "Strict mặc định theo audit_mode; bảng trỏ từng số về đúng hàng/run/metric hoặc attestation nguồn ngoài, kể cả hàng có cite. Hình cần reviewer và hash bản đã xem; emit VLM prompt chưa tính là audit hoàn tất."
+    },
+    {
+      "area": "Prompt",
+      "result": "Viết lại 7 role + 7 skill; hợp đồng chung cho schema và quyền điều phối. Đồng bộ nội dung sang .agents; cập nhật AGENTS/CLAUDE. Bỏ model mặc định tưởng tượng, hỗ trợ model CLI explicit qua biến môi trường."
+    },
+    {
+      "area": "Dashboard",
+      "result": "Nhãn review/multi-seed được tính lại từ bằng chứng, không chỉ cờ state. Lịch sử ưu tiên baseline_run_id đã khai báo; thiếu ID đó không tự mượn baseline khác. Giữ các cập nhật giao diện đồng thời."
+    }
+  ],
+  "file_sha256": {
+    "bin/research_contracts.py": "e229453d33b5a850864fabda2073a7f7650a54f16e4361d74b091f76cf63de56",
+    "bin/state.py": "644d10a4a4403f1264cb5bbdd303e2bd3d83f6850177b13d2e03ccf5583c3d27",
+    "bin/orchestrator.py": "154d59b855101ca83672f17c3bd656efa336aa58ebbd70172284356f501eab15",
+    "bin/exp_runner.py": "6b4c4d0490290c4a995821a34c0d647e51a8aa60aa0aeae2df4d1c3473dfaabc",
+    "bin/knowledge.py": "efec563945f3002047c788cedf7cd2983117c91a95c4047db1457d6b272d1f66",
+    "bin/paper_audit.py": "5a89e0f6c8a6d4bd662cdcba2e5162ac61b084a466d4e99b1f89eb39163111fb",
+    "bin/sync_agents.py": "6d95f84b3a6d0e2eae67d58c82513472f2766ee7b56595e8139d35842ea5481c",
+    "src/sanity.py": "bd8ae0ae0051c0777593157efcca6446e40812bafed34c9f47ca39e0ea373459",
+    "docs/research_contract.md": "6d17b375ac99aec99a152744ca4a4157cdd377513875f44c9c9ec4f4e9fb1874",
+    "tests/test_research_contracts.py": "c7412f37d620712775e19a85bd811e0314f36c5c4daf73c034b55f5306853075"
+  }
+}

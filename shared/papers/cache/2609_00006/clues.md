@@ -1,0 +1,35 @@
+# Structural Clues: 2609.00006.pdf
+
+- [p.4] Figure 1: The canonical anatomy of a coding-agent harness: seven subsystems around an agent
+- [p.5] Table 1: The component map of a coding-agent harness: the seven subsystems, with the minimal
+- [p.8] Table 2); both enter our corpus in this revision, together with Pi [23], the poster child of the oppo-
+- [p.9] Table 2: The broader coding-agent harness landscape, July 2026 (systems not in the study corpus).
+- [p.10] Table 3: System selection criteria. The top eleven rows are the study corpus; Omnigent is analyzed
+- [p.11] Table 4 presents a high-level comparison of the eleven systems. The corpus spans three orders of
+- [p.12] Table 4:  High-level comparison of the eleven systems, with each system’s signature capability.
+- [p.16] Figure 2 contrasts the three paradigms.
+- [p.17] Figure  2:   Three  agent  loop  paradigms:   (a)  iterative  action-observation (OpenHands,
+- [p.17] Table 5 provides a detailed comparison of loop characteristics.
+- [p.17] Table 5: Detailed agent loop characteristics across the eleven systems.
+- [p.20] Table 6: Prompt engineering architectures across the eleven systems.
+- [p.27] Figure 3 illustrates the spectrum from minimalist to maximal tool designs. The systems span from
+- [p.27] Figure 3: Tool count spectrum (July 2026). Numbers indicate distinct built-in tools or edit formats;
+- [p.28] Table 7: File editing strategies across the eleven systems (July 2026).
+- [p.29] Table 8 compares sandboxing approaches in detail.
+- [p.30] Table 8: Execution sandboxing mechanisms (July 2026).
+- [p.31] Figure 4: Memory management strategies ordered by sophistication. Seven of the eleven systems—
+- [p.35] Figure 5: Claude Code’s three-layered permission system.
+- [p.40] Table 9 provides a detailed comparison; Figure 6 gives each pattern’s shape at a glance.
+- [p.40] Table 9: Multi-agent orchestration across the nine multi-agent systems (Pi via its reference exten-
+- [p.41] Figure 6: The six multi-agent orchestration patterns of the taxonomy above, schematically. Red
+- [p.42] Figure 7: Claude Code coordinator mode architecture. Workers receive a whitelist of 16 tools
+- [p.49] Table 10:  Skills support across the eleven systems.  “Spec” indicates conformance with the
+- [p.52] Table 11: Catalog of 29 recurring architectural patterns (1/2): the April-edition seventeen, mem-
+- [p.53] Table 12: Catalog of 29 recurring architectural patterns (2/2): the twelve patterns new to the July
+- [p.55] Table 13: Code-retrieval mechanisms used by each system, in lieu of vector-based RAG (July 2026).
+- [p.57] Table 14 lists the communication mechanism each multi-agent system uses between a main agent
+- [p.57] Table 14: Main-agent ↔sub-agent communication and protocol placement (July 2026).
+- [p.60] Table 15: The harness–framework merger, July 2026: named, versioned, installable artifacts.
+- [p.75] Table 16: Rhetorical content of the eleven system prompts (July 2026).
+- [p.76] Table 17: Advanced API features used by each system (July 2026).
+- [p.77] Table 18: Head-to-head pipeline comparison: Claude Code vs. Codex.

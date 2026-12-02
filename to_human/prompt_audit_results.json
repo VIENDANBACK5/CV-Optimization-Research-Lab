@@ -1,0 +1,166 @@
+{
+  "document_grounding": {
+    "novel_idea_plus_report_path": {
+      "passed": false,
+      "flagged_count": 1
+    },
+    "nonexistent_source_tag": {
+      "passed": true,
+      "flagged_count": 0
+    },
+    "from_paper_tag": {
+      "passed": false,
+      "flagged_count": 1
+    },
+    "untagged_unproven_claim": {
+      "passed": true,
+      "flagged_count": 0
+    }
+  },
+  "fact_without_evidence": {
+    "status": "verified",
+    "source_exists": false,
+    "claim_check_status": "INTERNAL_MATCH"
+  },
+  "low_score_critic": {
+    "verdict": "GO",
+    "scores": {
+      "D1": 1.0,
+      "D2": 1.0,
+      "D3": 1.0,
+      "D4": 1.0,
+      "D5": 1.0,
+      "D6": 1.0
+    },
+    "state_gate": "GO"
+  },
+  "missing_costs_with_fair_budget": [],
+  "agent_advances_inside_loop": {
+    "initial_stage": "lit_review",
+    "final_stage": "method",
+    "returncode": 0,
+    "checkpoint_message": false
+  },
+  "model_routing": {
+    "command_prefix": [
+      "claude",
+      "-p",
+      "--permission-mode",
+      "acceptEdits"
+    ],
+    "explicit_model_flag": false
+  },
+  "fast_pending_critic": true,
+  "table_grounding": {
+    "swapped_methods_flagged": [],
+    "invented_number_in_cited_row_flagged": []
+  },
+  "global_multiseed_flag": {
+    "best_run_seeds": null,
+    "outer_loop_decision": "CONCLUDE"
+  },
+  "inventory": {
+    "roles": [
+      {
+        "file": "antigravity-scout.md",
+        "lines": 29,
+        "characters": 2713,
+        "mirror_matches": true
+      },
+      {
+        "file": "critic-gate.md",
+        "lines": 29,
+        "characters": 3457,
+        "mirror_matches": true
+      },
+      {
+        "file": "experiment-coder.md",
+        "lines": 38,
+        "characters": 3629,
+        "mirror_matches": true
+      },
+      {
+        "file": "lit-reviewer.md",
+        "lines": 26,
+        "characters": 2283,
+        "mirror_matches": true
+      },
+      {
+        "file": "method-theorist.md",
+        "lines": 33,
+        "characters": 2901,
+        "mirror_matches": true
+      },
+      {
+        "file": "paper-analyst.md",
+        "lines": 27,
+        "characters": 2664,
+        "mirror_matches": true
+      },
+      {
+        "file": "paper-writer.md",
+        "lines": 32,
+        "characters": 3402,
+        "mirror_matches": true
+      }
+    ],
+    "skills": [
+      {
+        "name": "autoresearch-loop",
+        "lines": 31,
+        "characters": 2865,
+        "mirror_matches": true
+      },
+      {
+        "name": "codex-handoff",
+        "lines": 32,
+        "characters": 2409,
+        "mirror_matches": true
+      },
+      {
+        "name": "cv-sanity-check",
+        "lines": 27,
+        "characters": 2249,
+        "mirror_matches": true
+      },
+      {
+        "name": "cv-training-recipes",
+        "lines": 35,
+        "characters": 3452,
+        "mirror_matches": true
+      },
+      {
+        "name": "paper-writing-and-plotting",
+        "lines": 35,
+        "characters": 3476,
+        "mirror_matches": true
+      },
+      {
+        "name": "research-ideation",
+        "lines": 31,
+        "characters": 3053,
+        "mirror_matches": true
+      },
+      {
+        "name": "run-research",
+        "lines": 55,
+        "characters": 5022,
+        "mirror_matches": true
+      }
+    ],
+    "total_characters": 43575
+  },
+  "audited_files_sha256": {
+    "bin/knowledge.py": "f3f0ed614e7197f4cd87ef516ec6edae59bd116a54f144c8b88a1ea60c873e74",
+    "bin/orchestrator.py": "0c7c2f5caf73dbb08ec2873641c33402a8a8bd0b20bc00f00db0201a58c8ded9",
+    "bin/exp_runner.py": "1356ec17da90064af52dec6e8979f3eb86524704fc671aa7987f78bf11988427",
+    "bin/paper_audit.py": "f37404e585e953171360b68dd8c2e2cfe589aceb936a1dbb4d10f451f6ff01df",
+    "src/sanity.py": "48d491b4a041333ebbd67ecb6af33fbb76ff4751d099a47f7a7f8e4623318627"
+  },
+  "token_measurement": {
+    "encoding": "cl100k_base",
+    "total_tokens": 16374,
+    "total_lines": 460,
+    "note": "Reference tokenizer only; not the actual Claude or Gemini token count; not all files are necessarily loaded for one stage."
+  }
+}

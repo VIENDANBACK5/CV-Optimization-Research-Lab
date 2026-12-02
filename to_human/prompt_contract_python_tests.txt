@@ -1,0 +1,579 @@
+test_agent_inspector_captures_reasoning_diffs_comms_and_guards_transcript_paths (test_dashboard.TestDashboard) ... ok
+test_artifact_changes_invalidate_stream_signature (test_dashboard.TestDashboard) ... ok
+test_comparison_respects_baseline_time_metric_direction_and_zero (test_dashboard.TestDashboard) ... ok
+test_debate_verdict_uses_full_document (test_dashboard.TestDashboard) ... ok
+test_demo_has_no_filesystem_side_effects (test_dashboard.TestDashboard) ... ok
+test_evidence_chunks_preserve_vietnamese_and_reject_hidden_or_outside_files (test_dashboard.TestDashboard) ... ok
+test_full_history_pagination_has_stable_cursor_and_global_ranking (test_dashboard.TestDashboard) ... ok
+test_gpu_reports_real_values_and_unavailable_cli (test_dashboard.TestDashboard) ... ok
+test_heartbeat_has_fresh_stale_and_terminal_states_without_event_spam (test_dashboard.TestDashboard) ... ok
+test_history_evidence_and_diagnostics_http_endpoints (test_dashboard.TestDashboard) ... ok
+test_hook_activity_does_not_claim_process_is_alive (test_dashboard.TestDashboard) ... ok
+test_http_rejects_bad_actions_and_cross_origin_requests (test_dashboard.TestDashboard) ... ok
+test_process_output_is_readable_before_exit_and_timeout_closes_instance (test_dashboard.TestDashboard) ... ok
+test_repeated_experiment_keeps_immutable_evidence_for_each_run (test_dashboard.TestDashboard) ... ok
+test_snapshot_reports_gate_failures_and_live_logs (test_dashboard.TestDashboard) ... ok
+test_two_sessions_same_role_do_not_stop_each_other (test_dashboard.TestDashboard) ... ok
+test_web_composer_projects_chatgpt_packing_and_verified_import (test_dashboard.TestDashboard) ... ok
+test_wrapped_hook_shares_identity_with_owning_process (test_dashboard.TestDashboard) ... ok
+test_exp_runner_strict_bugs_and_eval_guard (test_harness.TestExpRunnerEvalGuardAndAudit) ... BLOCKED: baseline_reproduced is false in research_state.json. Reproduce baseline first with --baseline before running optimizations.
+exp_runner: WARNING anomalies detected: ['missing_metrics_file']
+exp_runner: WARNING anomalies detected: ['bool_metric:val_map']
+exp_runner: WARNING anomalies detected: ['bad_metrics_json:Non-standard JSON numeric constant disallowed: NaN']
+BLOCKED (eval_tampered): Evaluation file tampered (src/eval_fn.py): expected dc40855965bb, got 19116aa84872
+exp_runner: WARNING anomalies detected: ['missing_or_invalid_budget:epochs', 'missing_or_invalid_budget:flops_g', 'unfair_budget:params_m=50>10.5']
+ok
+test_plot_results_generates_charts_and_manifest (test_harness.TestExpRunnerEvalGuardAndAudit) ... ok
+test_parse_arxiv_atom_and_dedup_append (test_harness.TestLitFetchAndPdfExtract) ... ok
+test_parse_crossref_conference_and_openalex (test_harness.TestLitFetchAndPdfExtract) ... ok
+test_pdf_extract_real_pdf (test_harness.TestLitFetchAndPdfExtract) ... ok
+test_verify_bib_and_context_check (test_harness.TestLitFetchAndPdfExtract) ... ok
+test_concurrent_state_updates_preserve_keys (test_harness.TestStateAndLock) ... ok
+test_state_set_get_and_gate (test_harness.TestStateAndLock) ... error: Invalid stage 'invalid_phase'; expected one of intake, lit_review, gap_analysis, method, critic_gate, baseline, experimenting, paper_writing, done
+ok
+test_cv_sanity_bbox_and_seed (test_harness.TestSyncSanityAndBenchmark) ... ok
+test_end_to_end_harness_benchmark (test_harness.TestSyncSanityAndBenchmark) ... BLOCKED (eval_tampered): Evaluation file tampered (src/eval_metric.py): expected fe7288a70eb1, got d612e4a0414b
+exp_runner: WARNING anomalies detected: ['missing_metrics_file']
+exp_runner: WARNING anomalies detected: ['bad_metrics_json:Non-standard JSON numeric constant disallowed: NaN']
+exp_runner: WARNING anomalies detected: ['missing_or_invalid_budget:epochs', 'missing_or_invalid_budget:flops_g', 'unfair_budget:params_m=30>10.5']
+exp_runner: WARNING anomalies detected: ['missing_metrics_file', 'runtimeerror']
+ok
+test_live_events_hooks_and_web_dashboard_sse (test_harness.TestSyncSanityAndBenchmark) ... ok
+test_multi_project_shared_cache_grounding_and_fast_audit (test_harness.TestSyncSanityAndBenchmark) ... ok
+test_multi_round_debate_nogo_rebuttal_go_and_max_rounds_fail (test_harness.TestSyncSanityAndBenchmark) ... ok
+test_skill_bridge_routing_template_and_diagram_report (test_harness.TestSyncSanityAndBenchmark) ... ok
+test_sync_skills_and_codex_roles (test_harness.TestSyncSanityAndBenchmark) ... ok
+test_tri_brain_auto_routing_and_antigravity_hooks (test_harness.TestSyncSanityAndBenchmark) ... ok
+test_advance_compares_state_version_before_commit (test_research_contracts.ContractTests) ... ok
+test_controller_stops_if_external_stage_changes_during_dispatch (test_research_contracts.ContractTests) ... orchestrator: stage changed during dispatch; stopped for review.
+ok
+test_cpu_amp_reports_actual_dtype_and_handles_explicit_unused_parameters (test_research_contracts.ContractTests) ... skipped 'PyTorch absent; AMP device/dtype checks not exercised'
+test_debate_ignores_raw_go_and_binds_review_to_current_inputs (test_research_contracts.ContractTests) ... ok
+test_dispatch_passes_explicit_models_and_read_only_critic_tools (test_research_contracts.ContractTests) ... ok
+test_exact_candidate_verification_uses_new_mean_and_invalidates_tampered_artifacts (test_research_contracts.ContractTests) ... ok
+test_fake_source_is_unverified_and_attested_quotes_invalidate_on_edit (test_research_contracts.ContractTests) ... ok
+test_fast_gate_does_not_accept_pending_or_bare_go (test_research_contracts.ContractTests) ... ok
+test_managed_agent_cannot_advance_or_set_gate_in_process_or_child (test_research_contracts.ContractTests) ... ok
+test_mirrored_role_does_not_invent_default_model (test_research_contracts.ContractTests) ... ok
+test_missing_date_is_not_fresh_and_missing_budget_never_passes (test_research_contracts.ContractTests) ... ok
+test_review_requires_scores_thresholds_and_resolved_findings (test_research_contracts.ContractTests) ... ok
+test_snapshot_recomputes_integrity_and_history_uses_declared_baseline (test_research_contracts.ContractTests) ... ok
+test_strict_paper_binds_rows_including_cited_ours_and_requires_real_figure_review (test_research_contracts.ContractTests) ... exp_runner: waiting for gpu_exp lock (baseline) ...
+exp_runner: baseline rc=0 wall=0.16s score=1.0 decision=KEEP
+exp_runner: waiting for gpu_exp lock (baseline) ...
+exp_runner: baseline rc=0 wall=0.12s score=1.0 decision=KEEP
+{
+  "project_name": "cv-opt-research-lab",
+  "project_slug": "",
+  "topic": "",
+  "seed_paper": "",
+  "stage": "intake",
+  "status": "idle",
+  "audit_mode": "strict",
+  "target_metric": "",
+  "direction": "maximize",
+  "baseline_reproduced": false,
+  "baseline_value": null,
+  "best_experiment": null,
+  "best_value": null,
+  "active_hypothesis": "",
+  "active_branch": "main",
+  "active_worktree": null,
+  "gate_decision": "pending",
+  "audit_status": "pending",
+  "eval_locked": false,
+  "eval_manifest_hash": "",
+  "multi_seed_verified": false,
+  "iteration": 0,
+  "stagnant_iters": 0,
+  "max_inner_iters": 5,
+  "outer_decision": null,
+  "last_updated": "2026-12-01T17:59:06+00:00",
+  "notes": "",
+  "state_version": 0,
+  "best_run_id": null
+}
+exp_runner: waiting for gpu_exp lock (no_json) ...
+exp_runner: no_json rc=0 wall=0.08s metric=None decision=DISCARD
+exp_runner: waiting for gpu_exp lock (bool_metric) ...
+exp_runner: bool_metric rc=0 wall=0.12s val_map=None decision=DISCARD
+exp_runner: waiting for gpu_exp lock (nan_json) ...
+exp_runner: nan_json rc=0 wall=0.11s val_map=None decision=DISCARD
+exp_runner: waiting for gpu_exp lock (baseline) ...
+exp_runner: baseline rc=0 wall=0.7s val_map=42.5 decision=KEEP
+exp_runner: waiting for gpu_exp lock (h_cheat) ...
+exp_runner: h_cheat rc=0 wall=0.14s val_map=60.0 decision=DISCARD
+exp_runner: waiting for gpu_exp lock (h1) ...
+exp_runner: h1 rc=0 wall=0.39s val_map=45.2 decision=KEEP
+gate_decision=GO
+{
+  "project_name": "cv-opt-research-lab",
+  "project_slug": "",
+  "topic": "",
+  "seed_paper": "",
+  "stage": "intake",
+  "status": "idle",
+  "audit_mode": "strict",
+  "target_metric": "",
+  "direction": "maximize",
+  "baseline_reproduced": false,
+  "baseline_value": null,
+  "best_experiment": null,
+  "best_value": null,
+  "active_hypothesis": "",
+  "active_branch": "main",
+  "active_worktree": null,
+  "gate_decision": "pending",
+  "audit_status": "pending",
+  "eval_locked": false,
+  "eval_manifest_hash": "",
+  "multi_seed_verified": false,
+  "iteration": 0,
+  "stagnant_iters": 0,
+  "max_inner_iters": 5,
+  "outer_decision": null,
+  "last_updated": "2026-12-01T17:59:08+00:00",
+  "notes": "",
+  "state_version": 0,
+  "best_run_id": null
+}
+exp_runner: waiting for gpu_exp lock (baseline) ...
+exp_runner: baseline rc=0 wall=0.14s val_map=40.0 decision=KEEP
+exp_runner: waiting for gpu_exp lock (h1) ...
+exp_runner: h1 rc=0 wall=0.14s val_map=43.5 decision=KEEP
+{
+  "project_name": "cv-opt-research-lab",
+  "project_slug": "",
+  "topic": "",
+  "seed_paper": "",
+  "stage": "intake",
+  "status": "idle",
+  "audit_mode": "strict",
+  "target_metric": "",
+  "direction": "maximize",
+  "baseline_reproduced": false,
+  "baseline_value": null,
+  "best_experiment": null,
+  "best_value": null,
+  "active_hypothesis": "",
+  "active_branch": "main",
+  "active_worktree": null,
+  "gate_decision": "pending",
+  "audit_status": "pending",
+  "eval_locked": false,
+  "eval_manifest_hash": "",
+  "multi_seed_verified": false,
+  "iteration": 0,
+  "stagnant_iters": 0,
+  "max_inner_iters": 5,
+  "outer_decision": null,
+  "last_updated": "2026-12-01T17:59:12+00:00",
+  "notes": "",
+  "state_version": 0,
+  "best_run_id": null
+}
+{
+  "project_name": "cv-opt-research-lab",
+  "project_slug": "",
+  "topic": "",
+  "seed_paper": "",
+  "stage": "intake",
+  "status": "idle",
+  "audit_mode": "strict",
+  "target_metric": "",
+  "direction": "maximize",
+  "baseline_reproduced": false,
+  "baseline_value": null,
+  "best_experiment": null,
+  "best_value": null,
+  "active_hypothesis": "",
+  "active_branch": "main",
+  "active_worktree": null,
+  "gate_decision": "pending",
+  "audit_status": "pending",
+  "eval_locked": false,
+  "eval_manifest_hash": "",
+  "multi_seed_verified": false,
+  "iteration": 0,
+  "stagnant_iters": 0,
+  "max_inner_iters": 5,
+  "outer_decision": null,
+  "last_updated": "2026-12-01T17:59:12+00:00",
+  "notes": "",
+  "state_version": 0,
+  "best_run_id": null
+}
+{
+  "project_name": "cv-opt-research-lab",
+  "project_slug": "",
+  "topic": "",
+  "seed_paper": "",
+  "stage": "intake",
+  "status": "idle",
+  "audit_mode": "strict",
+  "target_metric": "",
+  "direction": "maximize",
+  "baseline_reproduced": false,
+  "baseline_value": null,
+  "best_experiment": null,
+  "best_value": null,
+  "active_hypothesis": "",
+  "active_branch": "main",
+  "active_worktree": null,
+  "gate_decision": "pending",
+  "audit_status": "pending",
+  "eval_locked": false,
+  "eval_manifest_hash": "",
+  "multi_seed_verified": false,
+  "iteration": 0,
+  "stagnant_iters": 0,
+  "max_inner_iters": 5,
+  "outer_decision": null,
+  "last_updated": "2026-12-01T17:59:13+00:00",
+  "notes": "",
+  "state_version": 0,
+  "best_run_id": null
+}
+{
+  "project_name": "cv-opt-research-lab",
+  "project_slug": "",
+  "topic": "",
+  "seed_paper": "",
+  "stage": "intake",
+  "status": "idle",
+  "audit_mode": "strict",
+  "target_metric": "",
+  "direction": "maximize",
+  "baseline_reproduced": false,
+  "baseline_value": null,
+  "best_experiment": null,
+  "best_value": null,
+  "active_hypothesis": "",
+  "active_branch": "main",
+  "active_worktree": null,
+  "gate_decision": "pending",
+  "audit_status": "pending",
+  "eval_locked": false,
+  "eval_manifest_hash": "",
+  "multi_seed_verified": false,
+  "iteration": 0,
+  "stagnant_iters": 0,
+  "max_inner_iters": 5,
+  "outer_decision": null,
+  "last_updated": "2026-12-01T17:59:13+00:00",
+  "notes": "",
+  "state_version": 0,
+  "best_run_id": null
+}
+{
+  "project_name": "cv-opt-research-lab",
+  "project_slug": "",
+  "topic": "",
+  "seed_paper": "",
+  "stage": "intake",
+  "status": "idle",
+  "audit_mode": "strict",
+  "target_metric": "",
+  "direction": "maximize",
+  "baseline_reproduced": false,
+  "baseline_value": null,
+  "best_experiment": null,
+  "best_value": null,
+  "active_hypothesis": "",
+  "active_branch": "main",
+  "active_worktree": null,
+  "gate_decision": "pending",
+  "audit_status": "pending",
+  "eval_locked": false,
+  "eval_manifest_hash": "",
+  "multi_seed_verified": false,
+  "iteration": 0,
+  "stagnant_iters": 0,
+  "max_inner_iters": 5,
+  "outer_decision": null,
+  "last_updated": "2026-12-01T17:59:15+00:00",
+  "notes": "",
+  "state_version": 0,
+  "best_run_id": null
+}
+state updated: stage=intake status=idle iter=2
+gate_decision=GO
+{
+  "project_name": "cv-opt-research-lab",
+  "project_slug": "",
+  "topic": "",
+  "seed_paper": "",
+  "stage": "intake",
+  "status": "idle",
+  "audit_mode": "strict",
+  "target_metric": "",
+  "direction": "maximize",
+  "baseline_reproduced": false,
+  "baseline_value": null,
+  "best_experiment": null,
+  "best_value": null,
+  "active_hypothesis": "",
+  "active_branch": "main",
+  "active_worktree": null,
+  "gate_decision": "pending",
+  "audit_status": "pending",
+  "eval_locked": false,
+  "eval_manifest_hash": "",
+  "multi_seed_verified": false,
+  "iteration": 0,
+  "stagnant_iters": 0,
+  "max_inner_iters": 5,
+  "outer_decision": null,
+  "last_updated": "2026-12-01T17:59:15+00:00",
+  "notes": "",
+  "state_version": 0,
+  "best_run_id": null
+}
+gate_decision=NO-GO
+gate_decision=GO
+exp_runner: waiting for gpu_exp lock (bad_empty) ...
+exp_runner: bad_empty rc=0 wall=0.11s metric=None decision=DISCARD
+exp_runner: waiting for gpu_exp lock (bad_nan_json) ...
+exp_runner: bad_nan_json rc=0 wall=0.12s metric=None decision=DISCARD
+exp_runner: waiting for gpu_exp lock (baseline) ...
+exp_runner: baseline rc=0 wall=0.64s val_map=42.0 decision=KEEP
+exp_runner: waiting for gpu_exp lock (cheat_budget) ...
+exp_runner: cheat_budget rc=0 wall=0.14s val_map=55.0 decision=DISCARD
+exp_runner: waiting for gpu_exp lock (h_bad) ...
+exp_runner: h_bad rc=0 wall=0.12s val_map=None decision=DISCARD
+exp_runner: waiting for gpu_exp lock (h_good_single) ...
+ok
+test_typed_hypothesis_allowed_but_fake_sources_and_universal_claim_blocked (test_research_contracts.ContractTests) ... ok
+
+----------------------------------------------------------------------
+Ran 49 tests in 40.192s
+
+OK (skipped=1)
+exp_runner: h_good_single rc=0 wall=0.16s val_map=44.0 decision=KEEP
+exp_runner: waiting for gpu_exp lock (h_good) ...
+exp_runner: h_good rc=0 wall=0.44s val_map=45.1 decision=KEEP
+{
+  "project_name": "cv-opt-research-lab",
+  "project_slug": "",
+  "topic": "",
+  "seed_paper": "",
+  "stage": "intake",
+  "status": "idle",
+  "audit_mode": "strict",
+  "target_metric": "",
+  "direction": "maximize",
+  "baseline_reproduced": false,
+  "baseline_value": null,
+  "best_experiment": null,
+  "best_value": null,
+  "active_hypothesis": "",
+  "active_branch": "main",
+  "active_worktree": null,
+  "gate_decision": "pending",
+  "audit_status": "pending",
+  "eval_locked": false,
+  "eval_manifest_hash": "",
+  "multi_seed_verified": false,
+  "iteration": 0,
+  "stagnant_iters": 0,
+  "max_inner_iters": 5,
+  "outer_decision": null,
+  "last_updated": "2026-12-01T17:59:29+00:00",
+  "notes": "",
+  "state_version": 0,
+  "best_run_id": null
+}
+{
+  "project_name": "cv-opt-research-lab",
+  "project_slug": "",
+  "topic": "",
+  "seed_paper": "",
+  "stage": "intake",
+  "status": "idle",
+  "audit_mode": "strict",
+  "target_metric": "",
+  "direction": "maximize",
+  "baseline_reproduced": false,
+  "baseline_value": null,
+  "best_experiment": null,
+  "best_value": null,
+  "active_hypothesis": "",
+  "active_branch": "main",
+  "active_worktree": null,
+  "gate_decision": "pending",
+  "audit_status": "pending",
+  "eval_locked": false,
+  "eval_manifest_hash": "",
+  "multi_seed_verified": false,
+  "iteration": 0,
+  "stagnant_iters": 0,
+  "max_inner_iters": 5,
+  "outer_decision": null,
+  "last_updated": "2026-12-01T17:59:30+00:00",
+  "notes": "",
+  "state_version": 0,
+  "best_run_id": null
+}
+{
+  "project_name": "cv-opt-research-lab",
+  "project_slug": "",
+  "topic": "",
+  "seed_paper": "",
+  "stage": "intake",
+  "status": "idle",
+  "audit_mode": "strict",
+  "target_metric": "",
+  "direction": "maximize",
+  "baseline_reproduced": false,
+  "baseline_value": null,
+  "best_experiment": null,
+  "best_value": null,
+  "active_hypothesis": "",
+  "active_branch": "main",
+  "active_worktree": null,
+  "gate_decision": "pending",
+  "audit_status": "pending",
+  "eval_locked": false,
+  "eval_manifest_hash": "",
+  "multi_seed_verified": false,
+  "iteration": 0,
+  "stagnant_iters": 0,
+  "max_inner_iters": 5,
+  "outer_decision": null,
+  "last_updated": "2026-12-01T17:59:30+00:00",
+  "notes": "",
+  "state_version": 0,
+  "best_run_id": null
+}
+orchestrator: wrote prompt to method\debate\round_1_critic_prompt.md
+[DEBATE ROUND 1/2 — CRITIC TURN | target=method | role=critic-gate]
+Follow `.claude/agents/critic-gate.md`.
+Topic: (unset) | Metric: (unset).
+Inspect artifacts: `literature/gap_analysis.md`, `method/proposal.md`, `method/math_proofs.md`.
+Score D1–D6 (1–5), cite verbatim `evidence_span` for every critical/major/minor issue, write your review to `method/debate/round_1_critic.md`, and end with a final line `VERDICT: GO` or `VERDICT: NO-GO — <actionable fixes>`.
+Include fenced JSON: {"scores":{"D1":4,"D2":4,"D3":4,"D4":4,"D5":4,"D6":4},"issues":[{"severity":"major","evidence_span":"path:line and exact quote","fix":"specific correction","resolved":false}],"recommendation":"NO-GO"}. Use [] only when no issues remain. Score independently; these are example scores. Method review judges the plan, not experimental success. Do not edit research inputs. Only the controller computes GO and changes state.
+{
+  "project_name": "cv-opt-research-lab",
+  "project_slug": "",
+  "topic": "",
+  "seed_paper": "",
+  "stage": "intake",
+  "status": "idle",
+  "audit_mode": "strict",
+  "target_metric": "",
+  "direction": "maximize",
+  "baseline_reproduced": false,
+  "baseline_value": null,
+  "best_experiment": null,
+  "best_value": null,
+  "active_hypothesis": "",
+  "active_branch": "main",
+  "active_worktree": null,
+  "gate_decision": "pending",
+  "audit_status": "pending",
+  "eval_locked": false,
+  "eval_manifest_hash": "",
+  "multi_seed_verified": false,
+  "iteration": 0,
+  "stagnant_iters": 0,
+  "max_inner_iters": 5,
+  "outer_decision": null,
+  "last_updated": "2026-12-01T17:59:32+00:00",
+  "notes": "",
+  "state_version": 0,
+  "best_run_id": null
+}
+{
+  "project_name": "cv-opt-research-lab",
+  "project_slug": "",
+  "topic": "",
+  "seed_paper": "",
+  "stage": "intake",
+  "status": "idle",
+  "audit_mode": "strict",
+  "target_metric": "",
+  "direction": "maximize",
+  "baseline_reproduced": false,
+  "baseline_value": null,
+  "best_experiment": null,
+  "best_value": null,
+  "active_hypothesis": "",
+  "active_branch": "main",
+  "active_worktree": null,
+  "gate_decision": "pending",
+  "audit_status": "pending",
+  "eval_locked": false,
+  "eval_manifest_hash": "",
+  "multi_seed_verified": false,
+  "iteration": 0,
+  "stagnant_iters": 0,
+  "max_inner_iters": 5,
+  "outer_decision": null,
+  "last_updated": "2026-12-01T17:59:32+00:00",
+  "notes": "",
+  "state_version": 0,
+  "best_run_id": null
+}
+{
+  "project_name": "cv-opt-research-lab",
+  "project_slug": "",
+  "topic": "",
+  "seed_paper": "",
+  "stage": "intake",
+  "status": "idle",
+  "audit_mode": "strict",
+  "target_metric": "",
+  "direction": "maximize",
+  "baseline_reproduced": false,
+  "baseline_value": null,
+  "best_experiment": null,
+  "best_value": null,
+  "active_hypothesis": "",
+  "active_branch": "main",
+  "active_worktree": null,
+  "gate_decision": "pending",
+  "audit_status": "pending",
+  "eval_locked": false,
+  "eval_manifest_hash": "",
+  "multi_seed_verified": false,
+  "iteration": 0,
+  "stagnant_iters": 0,
+  "max_inner_iters": 5,
+  "outer_decision": null,
+  "last_updated": "2026-12-01T17:59:32+00:00",
+  "notes": "",
+  "state_version": 0,
+  "best_run_id": null
+}
+orchestrator: stage=intake routed to Antigravity App -> .locks\next_prompt.md
+[cv-opt-research-lab | stage=intake | role=coordinator | brain=antigravity | audit=strict]
+Act as role `coordinator`.
+Tri-Brain Antigravity rule: follow `.agents/roles/antigravity-scout.md` — query shared paper cache (`python bin/knowledge.py lookup`) before fetching, and compress findings onto disk so Claude/Codex consume minimal tokens.
+Read shared contract `C:\Users\ADMIN\AppData\Local\Temp\cv_lab_test_qvmh2r_9\docs\research_contract.md`. Return artifacts and READY/BLOCKED; never advance/pivot or change stage/gate_decision. Search hits are candidates, not verified claims. Record unknowns honestly.
+Read `research_state.json` and `findings.md` first.
+Topic: (unset) | Metric: (unset) (maximize) | Baseline: None | Best: None.
+Recommended skills & Orchestra references for stage `intake`:
+  - `0-autoresearch-skill` (global-gemini): `C:\Users\ADMIN\.gemini\config\skills\0-autoresearch-skill\SKILL.md`
+  - `brainstorming-research-ideas` (global-gemini): `C:\Users\ADMIN\.gemini\config\skills\brainstorming-research-ideas\SKILL.md`
+Current exit-gate status: research_state.json: set topic or seed_paper; research_state.json: set target_metric
+Complete the artifacts for stage `intake` and verify with `python bin/orchestrator.py status`.
+orchestrator [step 1]: intake -> lit_review
+orchestrator [step 2]: lit_review -> gap_analysis
+orchestrator [step 3]: gap_analysis -> method
+orchestrator [step 4]: method -> critic_gate
+orchestrator [step 5]: critic_gate -> baseline
+orchestrator: reached max_steps=5
+exp_runner: waiting for gpu_exp lock (baseline) ...
+exp_runner: baseline rc=0 wall=0.42s val_map=42.5 decision=KEEP
+exp_runner: waiting for gpu_exp lock (candidate) ...
+exp_runner: candidate rc=0 wall=0.14s val_map=99.0 decision=KEEP
+exp_runner: waiting for gpu_exp lock (candidate) ...
+exp_runner: candidate rc=0 wall=0.39s val_map=45.2 decision=KEEP
+exp_runner: waiting for gpu_exp lock (new_single) ...
+exp_runner: new_single rc=0 wall=0.12s val_map=99.0 decision=KEEP
+exp_runner: waiting for gpu_exp lock (baseline) ...
+exp_runner: baseline rc=0 wall=0.41s val_map=42.5 decision=KEEP
+exp_runner: waiting for gpu_exp lock (candidate) ...
+exp_runner: candidate rc=0 wall=0.11s val_map=99.0 decision=KEEP
+exp_runner: waiting for gpu_exp lock (candidate) ...
+exp_runner: candidate rc=0 wall=0.41s val_map=45.2 decision=KEEP

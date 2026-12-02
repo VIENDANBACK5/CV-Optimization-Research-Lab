@@ -6,8 +6,8 @@ Verifies:
   2. All \\cite{...} keys in LaTeX exist in literature/references.bib (+ BibTeX structural check).
   3. All \\includegraphics{...} paths exist on disk, are non-empty valid image/PDF files, and match manifest when present.
   4. research_state.json shows baseline_reproduced=true, gate_decision=='GO', and trajectory.jsonl has valid runs.
-  5. Decimal metric numbers in our LaTeX table rows (rows without \\cite{...}) match logged metrics.json / trajectory.jsonl.
-  6. Optional LaTeX compilation (pdflatex/bibtex/tectonic) and VLM figure inspection prompt export.
+  5. Strict table cells map to exact row/run/metric/dataset/split; cited rows are included.
+  6. Strict run/review/eval identities and hash-bound visual attestations; optional PDF compilation.
 """
 
 from __future__ import annotations
@@ -22,10 +22,106 @@ import sys
 from pathlib import Path
 from typing import Any
 
-from _common import atomic_write_text, find_repo_root, read_jsonl
+from _common import atomic_write_text, find_repo_root, read_jsonl, sha256_file
 from lit_fetch import existing_bib_keys, verify_bibtex
 from live_events import emit_event
 from state import load_state, update_state
+from research_contracts import verified_best_run, validate_saved_review, validate_evidence, validate_run_artifacts
+from eval_guard import verify_eval
+
+
+def check_table_sources(root: Path, tex: str) -> list[str]:
+    """Bind each numeric table cell to its own row/run/metric, including cited rows."""
+    try:
+        manifest = json.loads((root / 'paper/table_sources.json').read_text(encoding='utf-8'))
+        mapped = manifest['rows']
+        if not isinstance(mapped, dict):
+            raise ValueError('rows must be an object')
+    except (OSError, ValueError, KeyError):
+        mapped = {}
+    runs = {r.get('run_id'): r for r in read_jsonl(root / 'experiments/trajectory.jsonl')}
+    errors, used = [], set()
+    if re.search(r'\\begin\{(?:tabular\*|tabularx|longtable|array)\}', tex):
+        errors.append('Unsupported table environment; extend strict source checker before finalizing')
+    number_re = re.compile(r'(?<![a-zA-Z0-9_.])(-?\d+(?:\.\d+)?)(?![a-zA-Z0-9_.])')
+    for table in TABULAR_RE.finditer(tex):
+        body = re.sub(r'^\s*(?:\[[^\]]*\])?\{(?:[^{}]|\{[^{}]*\})*\}', '', table.group(1), count=1)
+        for raw in re.split(r'\\\\', body):
+            marker = re.search(r'%\s*labrow:([\w-]+)', raw)
+            cleaned = re.sub(r'%[^\n]*', '', raw)
+            cells = cleaned.split('&')
+            if len(cells) < 2:
+                continue
+            numbers = {i: number_re.findall(re.sub(r'\\cite[a-zA-Z*]*\{[^}]*\}', '', c)) for i, c in enumerate(cells) if i > 0}
+            numbers = {i: values for i, values in numbers.items() if values}
+            if not numbers:
+                continue
+            ident = marker.group(1) if marker else ''
+            spec = mapped.get(ident)
+            if not isinstance(spec, dict) or ident in used:
+                errors.append(f'Table row needs unique % labrow:<id> and table_sources.json mapping: {cleaned[:90]}')
+                continue
+            used.add(ident)
+            label = re.sub(r'\\(?:toprule|midrule|bottomrule|hline)\b', '', cells[0]).strip()
+            if label != spec.get('label'):
+                errors.append(f'{ident}: row label differs from source manifest')
+            specifications = spec.get('cells')
+            if not isinstance(specifications, list):
+                errors.append(f'{ident}: missing cells array')
+                continue
+            by_column = {c['column']: c.get('values') for c in specifications if isinstance(c, dict) and isinstance(c.get('column'), int) and not isinstance(c['column'], bool)}
+            if set(by_column) != set(numbers) or len(by_column) != len(specifications):
+                errors.append(f'{ident}: numeric columns differ from source manifest')
+            for column, values in numbers.items():
+                sources = by_column.get(column)
+                if not isinstance(sources, list) or len(sources) != len(values):
+                    errors.append(f'{ident}: column {column} needs one source per number (mean and std separately)')
+                    continue
+                for text_value, source in zip(values, sources):
+                    if not isinstance(source, dict):
+                        errors.append(f'{ident}: invalid value source')
+                        continue
+                    if source.get('evidence'):
+                        errors.extend(validate_evidence(root, source['evidence']))
+                        if not isinstance(source['evidence'], dict) or source.get('display') != text_value or text_value not in str(source['evidence'].get('quote', '')):
+                            errors.append(f'{ident}: external value not in attested quote')
+                        continue
+                    run = runs.get(source.get('run_id'))
+                    if not run or run.get('returncode') != 0 or run.get('anomalies'):
+                        errors.append(f'{ident}: missing/failed source run')
+                        continue
+                    errors.extend(validate_run_artifacts(root, run))
+                    if run.get('experiment') != spec.get('experiment'):
+                        errors.append(f'{ident}: source run belongs to another method')
+                    try:
+                        protocol = json.loads((root / run['protocol_file']).read_text(encoding='utf-8'))
+                        if not isinstance(protocol, dict):
+                            raise ValueError('Protocol must be an object')
+                        if any(not spec.get(k) or spec.get(k) != protocol.get(k) for k in ('dataset', 'split')):
+                            errors.append(f'{ident}: dataset/split differs from source protocol')
+                        value = run['metrics'][source['metric_key']]
+                        scale, decimals = source.get('scale', 1), source.get('decimals', 0)
+                        if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value) or scale not in (1, 100, 0.01) or not isinstance(decimals, int) or not 0 <= decimals <= 10:
+                            raise ValueError('Invalid value/scale/decimals')
+                        if text_value != f'{value * scale:.{decimals}f}':
+                            errors.append(f'{ident}: {text_value} differs from run {run["run_id"]}/{source["metric_key"]}')
+                    except (OSError, ValueError, TypeError, KeyError):
+                        errors.append(f'{ident}: invalid run metric/protocol or display precision')
+    if set(mapped) != used:
+        errors.append('Unused table source row(s); remove stale mappings')
+    return errors
+
+
+def check_figure_review(root: Path, figure: Path) -> list[str]:
+    try:
+        records = json.loads((root / 'paper/figure_review.json').read_text(encoding='utf-8'))['figures']
+        rel = figure.resolve().relative_to(root.resolve()).as_posix()
+        record = next(r for r in records if r.get('artifact') == rel)
+        if record.get('sha256') != sha256_file(figure) or not record.get('reviewer') or record.get('status') != 'pass' or record.get('issues') != []:
+            return [f'Figure visual review missing, stale or unresolved: {rel}']
+        return []
+    except (OSError, ValueError, KeyError, TypeError, StopIteration):
+        return [f'Figure needs attested visual review in paper/figure_review.json: {figure.name}']
 
 CITE_RE = re.compile(r"\\cite[a-zA-Z*]*\s*(?:\[[^\]]*\]\s*)*\{([^}]+)\}")
 FIG_RE = re.compile(r"\\includegraphics(?:\[[^\]]*\])?\{([^}]+)\}")
@@ -87,7 +183,7 @@ def _is_number_grounded(val: float, logged: list[float], tol: float = 0.06) -> b
 
 
 def _find_ungrounded_table_numbers(tex: str, logged: list[float]) -> list[str]:
-    """Check decimal values inside LaTeX table rows (without \\cite) against logged metrics."""
+    """Legacy fast-only numeric overlap heuristic; never sufficient for final paper verification."""
     ungrounded: list[str] = []
     for tab in TABULAR_RE.finditer(tex):
         body = tab.group(1)
@@ -118,10 +214,12 @@ def _valid_figure_magic(path: Path) -> bool:
     head = path.read_bytes()[:8]
     ext = path.suffix.lower()
     if ext == ".png":
-        return head.startswith(b"\x89PNG") or len(head) > 0
+        return head.startswith(b"\x89PNG\r\n\x1a\n")
     if ext == ".pdf":
-        return head.startswith(b"%PDF") or len(head) > 0
-    return len(head) > 0
+        return head.startswith(b"%PDF")
+    if ext in ('.jpg', '.jpeg'):
+        return head.startswith(b'\xff\xd8\xff')
+    return False
 
 
 def compile_latex(tex_path: Path, *, bib_path: Path | None = None) -> tuple[bool, list[str]]:
@@ -174,12 +272,14 @@ def audit_paper(
     bib_rel: str = "literature/references.bib",
     *,
     allow_pending_gate: bool = False,
-    strict_rigor: bool = False,
+    strict_rigor: bool | None = None,
     compile_pdf: bool = False,
     verify_bib_online: bool = False,
 ) -> tuple[bool, list[str], list[str]]:
     errors: list[str] = []
     warnings: list[str] = []
+    if strict_rigor is None:
+        strict_rigor = load_state(root).get('audit_mode', 'strict') == 'strict'
 
     tex_path = root / tex_rel
     bib_path = root / bib_rel
@@ -260,6 +360,8 @@ def audit_paper(
             warnings.append(
                 f"Figure {found_path.name} is not listed in paper/figures/manifest.json (verify data provenance)."
             )
+        if strict_rigor and found_path is not None:
+            errors.extend(check_figure_review(root, found_path))
 
     # 4. Grounding against real experiments, Critic Gate & Eval Lock
     state = load_state(root)
@@ -283,8 +385,12 @@ def audit_paper(
         errors.append("No passing experimental run with numeric metrics recorded in experiments/trajectory.jsonl.")
 
     # 5. Table Number Grounding
-    logged_nums = _collect_logged_numbers(root)
-    if logged_nums:
+    if strict_rigor:
+        errors.extend(check_table_sources(root, tex))
+    else:
+        logged_nums = _collect_logged_numbers(root)
+        warnings.append('Fast table check only compares numeric overlap; strict audit requires row/run mapping.')
+    if not strict_rigor and logged_nums:
         ungrounded = _find_ungrounded_table_numbers(tex, logged_nums)
         if ungrounded:
             errors.append(
@@ -293,7 +399,16 @@ def audit_paper(
             )
 
     # 6. Rigor checks (multi-seed & eval lock)
-    if not state.get("multi_seed_verified"):
+    verified, verification_errors = verified_best_run(root, state)
+    if strict_rigor:
+        errors.extend(verification_errors)
+        errors.extend(validate_saved_review(root, 'paper', mode='strict'))
+        eval_ok, eval_errors = verify_eval(root)
+        if not eval_ok:
+            errors.extend(eval_errors)
+        from knowledge import check_doc_grounding
+        errors.extend(f'Claim line {f.get("line")}: {f["reason"]}' for f in check_doc_grounding(tex_path, root)['flagged'])
+    if not verified:
         msg = "multi_seed_verified is false (single-seed results only; re-run best experiment with --seeds)."
         (errors if strict_rigor else warnings).append(msg)
     if not state.get("eval_locked"):
@@ -344,7 +459,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--tex", default="paper/main.tex")
     parser.add_argument("--bib", default="literature/references.bib")
     parser.add_argument("--allow-pending-gate", action="store_true", help="Downgrade missing GO gate to warning")
-    parser.add_argument("--strict-rigor", action="store_true", help="Require multi_seed_verified and eval_locked")
+    parser.add_argument("--strict-rigor", action="store_true", default=None, help="Require current run, review and evidence contracts (default follows project audit_mode)")
     parser.add_argument("--compile", action="store_true", help="Compile LaTeX with pdflatex/tectonic and check logs")
     parser.add_argument("--verify-bib-online", action="store_true", help="Cross-check BibTeX against live academic APIs")
     parser.add_argument("--emit-vlm-prompt", action="store_true", help="Write paper/vlm_review_prompt.md")

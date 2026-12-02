@@ -22,14 +22,15 @@ import sys
 from pathlib import Path
 from typing import Any
 
-from _common import atomic_write_text, find_lab_root, find_repo_root, read_jsonl, utc_now_iso
+from _common import atomic_write_json, atomic_write_text, find_lab_root, find_repo_root, read_jsonl, utc_now_iso
 from eval_guard import verify_eval
 from lit_fetch import existing_bib_keys
 from live_events import emit_event
 from live_runtime import RunHeartbeat, run_tracked
 from paper_audit import audit_paper
 from skill_bridge import route_for_stage
-from state import STAGE_ORDER, load_state, update_state
+from state import STAGE_ORDER, load_state, update_state, is_managed_agent, managed_agent_scope
+from research_contracts import assess_review, parse_review, input_hashes, validate_saved_review, verified_best_run, load_claims
 
 STAGE_ROLE_MAP: dict[str, str] = {
     "intake": "coordinator",
@@ -43,7 +44,7 @@ STAGE_ROLE_MAP: dict[str, str] = {
     "done": "coordinator",
 }
 
-# Cost-optimal Tri-Brain routing for `--backend auto`:
+# Default Tri-Brain routing for `--backend auto` (not a measured cost guarantee):
 # Antigravity (Gemini + browser/PDF) handles scouting/boilerplate;
 # Claude handles synthesis/method/experiment design; Codex (GPT) audits math & D1-D6.
 STAGE_BACKEND_MAP: dict[str, str] = {
@@ -175,25 +176,31 @@ def check_stage_exit_gate(
                 missing.append("method/proposal.md lacks hypothesis & mathematical formulation")
             if not proof_file.is_file() or len(proof_file.read_text(encoding="utf-8", errors="replace").strip()) < 30:
                 missing.append("method/math_proofs.md is missing or empty")
+            claims, claim_errors = load_claims(root)
+            missing.extend(claim_errors)
+            if not any(c.get("kind") == "hypothesis" for c in claims.values()):
+                missing.append("method/claims.json needs a hypothesis with falsification criteria")
+            elif prop_file.is_file():
+                from knowledge import check_doc_grounding
+                missing.extend(f'Proposal line {f.get("line")}: {f["reason"]}' for f in check_doc_grounding(prop_file, root)['flagged'])
+                proposal_text = prop_file.read_text(encoding='utf-8')
+                if not any(f'[CLAIM:{ident}]' in proposal_text for ident, claim in claims.items() if claim.get('kind') == 'hypothesis'):
+                    missing.append('Proposal must reference its hypothesis CLAIM ID')
 
     elif stage == "critic_gate":
         gate_val = str(state.get("gate_decision") or "").upper()
-        if mode == "fast":
-            if gate_val == "NO-GO":
-                missing.append("gate_decision is 'NO-GO' (fix issues before advancing)")
-        else:
-            rev_file = root / "method" / "critic_review.md"
-            if not rev_file.is_file() or len(rev_file.read_text(encoding="utf-8", errors="replace").strip()) < 20:
-                missing.append("method/critic_review.md is missing")
-            if gate_val != "GO":
-                missing.append(f"gate_decision is {state.get('gate_decision')!r} (must be 'GO')")
+        missing.extend(validate_saved_review(root, "method", mode=mode))
+        if gate_val != "GO":
+            missing.append(f"gate_decision is {state.get('gate_decision')!r} (must be 'GO')")
 
     elif stage == "baseline":
         if not state.get("baseline_reproduced"):
             missing.append("baseline_reproduced is false (run exp_runner.py --baseline)")
         traj = read_jsonl(root / "experiments" / "trajectory.jsonl")
         has_pass_base = any(
-            r.get("returncode") == 0 and isinstance(r.get("metric_value"), (int, float))
+            (r.get("is_baseline") or r.get("experiment") == "baseline")
+            and r.get("returncode") == 0 and not r.get("anomalies") and isinstance(r.get("metric_value"), (int, float))
+            and r.get('metric_key') == state.get('target_metric')
             for r in traj
         )
         if not has_pass_base:
@@ -214,11 +221,14 @@ def check_stage_exit_gate(
         ]
         if not passing_exps:
             missing.append("Need at least 1 passing non-baseline experiment in experiments/trajectory.jsonl")
-        if require_multiseed and not state.get("multi_seed_verified"):
-            missing.append("multi_seed_verified is false (re-run best experiment with --seeds)")
+        if require_multiseed or mode == "strict":
+            _, verification_errors = verified_best_run(root, state)
+            missing.extend(verification_errors)
+            if not state.get("eval_locked"):
+                missing.append("Strict experiment exit requires locked evaluation")
 
     elif stage == "paper_writing":
-        passed, errors, _ = audit_paper(root)
+        passed, errors, _ = audit_paper(root, strict_rigor=(mode == "strict"))
         if not passed:
             missing.extend(errors)
 
@@ -245,17 +255,23 @@ def evaluate_outer_loop(root: Path) -> dict[str, Any]:
 
     last_kept = bool(non_base) and non_base[-1].get("decision") == "KEEP"
 
+    verified, verification_errors = verified_best_run(root, state)
+    if verified:
+        exact_best = next(r for r in traj if r.get('run_id') == state.get('best_run_id'))
+        paired_base = next(r for r in traj if r.get('run_id') == exact_best['baseline_run_id'])
+        base_val = paired_base['metric_value']
+        improved_over_base = (best_val > base_val) if direction == 'maximize' else (best_val < base_val)
     if stagnant >= max_inner or (recent_all_failed and not improved_over_base):
         decision = "PIVOT"
         reason = (
             f"Stagnant for {stagnant} run(s) (cap={max_inner}) or 3 consecutive failures without beating baseline."
         )
-    elif improved_over_base and state.get("multi_seed_verified"):
+    elif improved_over_base and verified:
         decision = "CONCLUDE"
         reason = f"Improved over baseline ({base_val} -> {best_val}) with multi-seed verification."
     elif improved_over_base and len(non_base) >= max_inner and not last_kept:
-        decision = "CONCLUDE"
-        reason = f"Reached inner-loop horizon ({len(non_base)} runs) with gain over baseline ({base_val} -> {best_val})."
+        decision = "DEEPEN"
+        reason = "Inner-loop horizon reached; verify the exact best run against a paired multi-seed baseline before concluding."
     elif last_kept:
         decision = "DEEPEN"
         reason = "Latest run achieved single-seed KEEP; refine or run multi-seed ablation on current branch."
@@ -271,7 +287,8 @@ def evaluate_outer_loop(root: Path) -> dict[str, Any]:
         "best_value": best_val,
         "stagnant_iters": stagnant,
         "total_non_baseline_runs": len(non_base),
-        "multi_seed_verified": bool(state.get("multi_seed_verified")),
+        "multi_seed_verified": verified,
+        "verification_errors": verification_errors,
     }
 
 
@@ -294,15 +311,20 @@ def advance_stage(
     *,
     require_multiseed: bool = False,
     audit_mode: str | None = None,
+    expected_stage: str | None = None,
 ) -> tuple[bool, str, list[str]]:
     """Advance research_state.json to the next stage if all exit gates pass."""
     state = load_state(root)
     cur = str(state.get("stage") or "intake")
+    if is_managed_agent():
+        return False, cur, ["Managed agents return artifacts; only the controller advances stages"]
+    if expected_stage is not None and cur != expected_stage:
+        return False, cur, ["Stage changed during dispatch; controller stopped before another transition"]
     if cur == "done":
         return True, "done", []
 
     if cur == "critic_gate" and str(state.get("gate_decision") or "").upper() == "NO-GO":
-        update_state(root, {"stage": "method", "status": "idle", "notes": "Critic Gate NO-GO -> returned to method"})
+        update_state(root, {"stage": "method", "status": "idle", "notes": "Critic Gate NO-GO -> returned to method"}, expected_stage=cur, expected_version=state.get("state_version", 0))
         _append_research_log(root, "critic_gate->method", "NO-GO_ROUTING", str(state.get("active_hypothesis") or ""), "Returned to method-theorist")
         emit_event(root, agent="coordinator", event_type="StageRoute", status="IDLE", task="critic_gate -> method", detail="NO-GO routing")
         return True, "method", []
@@ -314,7 +336,10 @@ def advance_stage(
     idx = STAGE_ORDER.index(cur)
     nxt = STAGE_ORDER[min(idx + 1, len(STAGE_ORDER) - 1)]
     new_status = "passed" if nxt == "done" else "idle"
-    update_state(root, {"stage": nxt, "status": new_status, "notes": f"Orchestrator advanced {cur} -> {nxt}"})
+    try:
+        update_state(root, {"stage": nxt, "status": new_status, "notes": f"Orchestrator advanced {cur} -> {nxt}"}, expected_stage=cur, expected_version=state.get("state_version", 0))
+    except ValueError as exc:
+        return False, str(load_state(root)["stage"]), [str(exc)]
     _append_research_log(root, f"{cur}->{nxt}", "ADVANCE", str(state.get("active_hypothesis") or ""), "Gate passed")
     emit_event(root, agent="coordinator", event_type="StageAdvance", status="IDLE", task=f"{cur} -> {nxt}", detail="Exit gate passed")
     return True, nxt, []
@@ -357,7 +382,7 @@ def build_stage_prompt(root: Path, stage: str, *, backend: str = "prompt", audit
         role_rel = role_file.relative_to(lab_root).as_posix()
     except ValueError:
         role_rel = str(role_file)
-    role_hint = f"Follow role spec `{role_rel}`." if role_file.is_file() else f"Act as role `{role}`."
+    role_hint = f"Follow role spec `{role_file.resolve()}`." if role_file.is_file() else f"Act as role `{role}`."
     scout_hint = ""
     if eff_backend == "antigravity":
         scout_md = lab_root / ".agents" / "roles" / "antigravity-scout.md"
@@ -379,6 +404,9 @@ def build_stage_prompt(root: Path, stage: str, *, backend: str = "prompt", audit
     return (
         f"[cv-opt-research-lab | stage={stage} | role={role} | brain={eff_backend} | audit={mode}]\n"
         f"{role_hint}{scout_hint}\n"
+        f"Read shared contract `{lab_root / 'docs' / 'research_contract.md'}`. "
+        "Return artifacts and READY/BLOCKED; never advance/pivot or change stage/gate_decision. "
+        "Search hits are candidates, not verified claims. Record unknowns honestly.\n"
         f"Read `research_state.json` and `findings.md` first.\n"
         f"Topic: {state.get('topic') or '(unset)'} | Metric: {state.get('target_metric') or '(unset)'} "
         f"({state.get('direction')}) | Baseline: {state.get('baseline_value')} | Best: {state.get('best_value')}.\n"
@@ -514,7 +542,7 @@ def _run_antigravity_dispatch(
         emit_event(root, agent="antigravity", event_type="StageDispatch", status="RUNNING", task=stage, tool="agy")
         returncode, _, out = run_tracked(
             cmd_a, root, source="antigravity",
-            agent=STAGE_ROLE_MAP.get(stage, "coordinator"), task=stage, capture_output=capture_output,
+            agent="antigravity", task=stage, capture_output=capture_output,
         )
         if capture_output and out:
             print(out, end="" if out.endswith("\n") else "\n")
@@ -570,7 +598,12 @@ def _run_antigravity_dispatch(
     return 0, ""
 
 
-def _dispatch_backend(
+def _dispatch_backend(*args, **kwargs) -> tuple[int, str]:
+    with managed_agent_scope():
+        return _dispatch_backend_impl(*args, **kwargs)
+
+
+def _dispatch_backend_impl(
     root: Path,
     stage: str,
     prompt: str,
@@ -586,6 +619,8 @@ def _dispatch_backend(
 ) -> tuple[int, str]:
     eff_backend = resolve_backend_for_stage(stage, backend)
     pf = prompt_file or (root / ".locks" / "next_prompt.md")
+    configured_model = os.environ.get(f'CV_LAB_MODEL_{eff_backend.upper()}', '').strip()
+    model_args = ['--model', configured_model] if configured_model else []
     atomic_write_text(pf, prompt + "\n")
 
     if runner_cmd:
@@ -620,7 +655,7 @@ def _dispatch_backend(
             write_access=write_access,
         )
     if eff_backend == "claude":
-        cmd_c = ["claude", "-p", *(["--permission-mode", "acceptEdits"] if write_access else []), prompt]
+        cmd_c = ["claude", "-p", *(["--permission-mode", "acceptEdits"] if write_access else ["--tools", "Read,Glob,Grep", "--permission-mode", "dontAsk"]), *model_args, prompt]
         returncode, _, out = run_tracked(
             cmd_c, root, source="claude",
             agent=STAGE_ROLE_MAP.get(stage, "coordinator"), task=stage, capture_output=capture_output,
@@ -629,7 +664,7 @@ def _dispatch_backend(
             print(out, end="" if out.endswith("\n") else "\n")
         return returncode, out
     if eff_backend == "codex":
-        cmd_x = ["codex", "exec", *(["-s", "workspace-write"] if write_access else []), prompt]
+        cmd_x = ["codex", "exec", "-s", "workspace-write" if write_access else "read-only", *model_args, prompt]
         returncode, _, out = run_tracked(
             cmd_x, root, source="codex",
             agent=STAGE_ROLE_MAP.get(stage, "coordinator"), task=stage, capture_output=capture_output,
@@ -703,7 +738,7 @@ def _role_spec_hint(root: Path, role: str, backend: str) -> str:
     lab = find_lab_root(root)
     p = (lab / ".claude" / "agents" / f"{role}.md") if backend == "claude" else (lab / ".agents" / "roles" / f"{role}.md")
     try:
-        return p.relative_to(lab).as_posix() if p.is_file() else f".claude/agents/{role}.md"
+        return str(p.resolve()) if p.is_file() else f".claude/agents/{role}.md"
     except ValueError:
         return str(p)
 
@@ -738,6 +773,7 @@ def run_debate(
     final_critic_text = ""
 
     for rnd in range(1, rounds + 1):
+        reviewed_inputs = input_hashes(root, target)
         c_file = debate_dir / f"round_{rnd}_critic.md"
         c_prompt_file = debate_dir / f"round_{rnd}_critic_prompt.md"
         prev_rebuttal = debate_dir / f"round_{rnd - 1}_rebuttal.md"
@@ -756,6 +792,13 @@ def run_debate(
             f"write your review to `{c_file.relative_to(root).as_posix()}`, and end with a final line "
             f"`VERDICT: GO` or `VERDICT: NO-GO — <actionable fixes>`."
         )
+
+        c_prompt += ('\nInclude fenced JSON: {"scores":{"D1":4,"D2":4,"D3":4,"D4":4,"D5":4,"D6":4},'
+                     '"issues":[{"severity":"major","evidence_span":"path:line and exact quote",'
+                     '"fix":"specific correction","resolved":false}],"recommendation":"NO-GO"}. '
+                     'Use [] only when no issues remain. Score independently; these are example scores. '
+                     'Method review judges the plan, not experimental success. Do not edit research inputs. '
+                     'Only the controller computes GO and changes state.')
 
         # In interactive/prompt mode without pre-written round file, emit prompt and pause cleanly
         if backend_requires_interactive_handoff(critic_backend, critic_cmd) and not c_file.is_file():
@@ -815,8 +858,17 @@ def run_debate(
                 )
 
         final_critic_text = c_file.read_text(encoding="utf-8", errors="replace")
-        verdict = extract_debate_verdict(final_critic_text)
-        scores = extract_dimension_scores(final_critic_text)
+        structured_review = parse_review(final_critic_text)
+        verdict, review_errors = assess_review(structured_review, mode=resolve_audit_mode(state, None))
+        if c_rc != 0:
+            review_errors.append(f"Critic process failed: rc={c_rc}")
+        if input_hashes(root, target) != reviewed_inputs or any(v is None for v in reviewed_inputs.values()):
+            review_errors.append("Review inputs missing or changed during critic execution")
+        if review_errors:
+            verdict = "NO-GO"
+        scores = structured_review.get("scores", {}) if structured_review else {}
+        if not isinstance(scores, dict):
+            scores = {}
         emit_event(
             root,
             agent=c_seat,
@@ -830,6 +882,7 @@ def run_debate(
             "round": rnd,
             "critic_backend": "custom" if critic_cmd else critic_backend,
             "critic_file": str(c_file.relative_to(root).as_posix()),
+            "contract_errors": review_errors,
             "scores": scores,
             "verdict": verdict,
         }
@@ -931,10 +984,13 @@ def run_debate(
         "",
         final_critic_text.strip(),
     ])
-    if not VERDICT_LINE_RE.search(final_critic_text):
-        summary_lines.extend(["", f"VERDICT: {final_verdict}"])
+    summary_lines.extend(["", "Controller validation: " + ("; ".join(review_errors) or "passed"), "", f"VERDICT: {final_verdict}"])
 
     atomic_write_text(review_out, "\n".join(summary_lines) + "\n")
+    record_path = root / ("literature/critic_review.json" if target == "gap" else f"{review_out.parent.relative_to(root).as_posix()}/critic_review.json")
+    atomic_write_json(record_path, {"review": structured_review, "input_hashes": reviewed_inputs,
+                                   "verdict": final_verdict, "contract_errors": review_errors,
+                                   "reviewer_backend": critic_backend, "reviewed_at": utc_now_iso()})
 
     if target in ("method", "paper"):
         update_state(
@@ -943,6 +999,7 @@ def run_debate(
                 "gate_decision": final_verdict,
                 "notes": f"Debate ({target}) finished in {len(history)} round(s): VERDICT={final_verdict}",
             },
+            expected_stage=str(state.get('stage') or 'intake'),
         )
     _append_research_log(
         root,
@@ -1021,7 +1078,31 @@ def run_loop(
 
             dispatched_ok = False
             for attempt in range(1, max_retries + 1):
-                rc, _ = _dispatch_backend(root, stage, prompt, backend=eff_backend, runner_cmd=runner_cmd)
+                before_review = input_hashes(root, "method") if stage == "critic_gate" else None
+                if stage == "critic_gate":
+                    previous_review = root / 'method/critic_review.md'
+                    if previous_review.is_file():
+                        import uuid
+                        atomic_write_text(root / '.locks/review_history' / f'{uuid.uuid4().hex}.md', previous_review.read_text(encoding='utf-8'))
+                        previous_review.unlink()
+                with managed_agent_scope():
+                    rc, dispatch_stdout = _dispatch_backend(root, stage, prompt, backend=eff_backend, runner_cmd=runner_cmd, capture_output=(stage == 'critic_gate'), write_access=(stage != 'critic_gate'))
+                if load_state(root)["stage"] != stage:
+                    print("orchestrator: stage changed during dispatch; stopped for review.", file=sys.stderr)
+                    return 1
+                if stage == "critic_gate":
+                    review_file = root / 'method/critic_review.md'
+                    if not review_file.is_file() and dispatch_stdout.strip():
+                        atomic_write_text(review_file, dispatch_stdout)
+                    review = parse_review(review_file.read_text(encoding='utf-8')) if review_file.is_file() else None
+                    verdict, review_errors = assess_review(review, mode=mode)
+                    if rc != 0 or input_hashes(root, 'method') != before_review or any(v is None for v in before_review.values()):
+                        review_errors.append('Critic failed or inputs changed/missing')
+                    if review_errors:
+                        verdict = 'NO-GO'
+                    atomic_write_json(root / 'method/critic_review.json', {'review': review, 'input_hashes': before_review,
+                                      'verdict': verdict, 'contract_errors': review_errors, 'reviewed_at': utc_now_iso()})
+                    update_state(root, {'gate_decision': verdict}, expected_stage=stage)
                 ready_after, missing_after = check_stage_exit_gate(
                     root, stage, require_multiseed=require_multiseed, audit_mode=mode
                 )
@@ -1047,7 +1128,7 @@ def run_loop(
             print(f"orchestrator: HITL checkpoint reached before {stage} -> {nxt}. Review & run `orchestrator.py advance`.")
             return 0
 
-        ok, new_stage, err_list = advance_stage(root, require_multiseed=require_multiseed, audit_mode=mode)
+        ok, new_stage, err_list = advance_stage(root, require_multiseed=require_multiseed, audit_mode=mode, expected_stage=stage)
         if not ok:
             print(f"orchestrator: blocked at {stage}: {err_list}", file=sys.stderr)
             return 1

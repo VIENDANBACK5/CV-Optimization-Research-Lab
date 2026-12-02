@@ -61,6 +61,9 @@ def check_forward_and_gradients(
     loss_fn: Callable[[Any, Any], Any],
     *,
     use_amp: bool = False,
+    amp_dtype: Any = None,
+    allow_missing_grad: tuple[str, ...] = (),
+    require_nonzero_grad: bool = False,
 ) -> dict[str, Any]:
     """Verify forward finite loss, backward gradient flow to all trainable params, and optional AMP."""
     import torch  # type: ignore
@@ -69,8 +72,13 @@ def check_forward_and_gradients(
     model.zero_grad(set_to_none=True)
     device = next(model.parameters()).device if any(True for _ in model.parameters()) else torch.device("cpu")
 
-    if use_amp and device.type == "cuda":
-        with torch.autocast(device_type="cuda", dtype=torch.float16):
+    if use_amp:
+        actual_dtype = amp_dtype or (torch.float16 if device.type == 'cuda' else torch.bfloat16)
+        if actual_dtype not in (torch.float16, torch.bfloat16):
+            raise ValueError('AMP sanity supports float16 or bfloat16')
+        if device.type == 'cpu' and actual_dtype != torch.bfloat16:
+            raise ValueError('CPU AMP sanity requires bfloat16; do not silently skip AMP')
+        with torch.autocast(device_type=device.type, dtype=actual_dtype):
             out = model(inputs)
             loss = loss_fn(out, targets)
     else:
@@ -96,16 +104,20 @@ def check_forward_and_gradients(
         elif float(p.grad.abs().sum().item()) == 0.0:
             zero_grad_params.append(name)
 
-    if missing_grad_params or nonfinite_grad_params:
+    unexpected_missing = [name for name in missing_grad_params if name not in allow_missing_grad]
+    if unexpected_missing or nonfinite_grad_params or (require_nonzero_grad and zero_grad_params):
         raise RuntimeError(
-            f"Gradient check failed: missing={missing_grad_params}, nonfinite={nonfinite_grad_params}"
+            f"Gradient check failed: missing={unexpected_missing}, nonfinite={nonfinite_grad_params}, zero={zero_grad_params}"
         )
 
     return {
         "loss": loss_val,
         "output_shape": tuple(out.shape) if hasattr(out, "shape") else None,
         "zero_grad_params": zero_grad_params,
-        "passed": len(missing_grad_params) == 0 and len(nonfinite_grad_params) == 0,
+        "allowed_missing_grad_params": [name for name in missing_grad_params if name in allow_missing_grad],
+        "amp_enabled": use_amp,
+        "amp_dtype": str(actual_dtype) if use_amp else None,
+        "passed": not unexpected_missing and not nonfinite_grad_params,
     }
 
 

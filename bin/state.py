@@ -4,7 +4,10 @@
 from __future__ import annotations
 
 import argparse
+import contextlib
+import contextvars
 import json
+import os
 import sys
 from pathlib import Path
 from typing import Any
@@ -51,7 +54,24 @@ DEFAULT_STATE: dict[str, Any] = {
     "outer_decision": None,
     "last_updated": "",
     "notes": "",
+    "state_version": 0,
+    "best_run_id": None,
 }
+
+_agent_scope = contextvars.ContextVar("managed_research_agent", default=False)
+
+
+def is_managed_agent() -> bool:
+    return _agent_scope.get() or os.environ.get("CV_LAB_MANAGED_AGENT") == "1"
+
+
+@contextlib.contextmanager
+def managed_agent_scope():
+    token = _agent_scope.set(True)
+    try:
+        yield
+    finally:
+        _agent_scope.reset(token)
 
 
 def parse_typed_value(raw: str) -> Any:
@@ -88,7 +108,8 @@ def load_state(root: Path) -> dict[str, Any]:
     return merged
 
 
-def update_state(root: Path, updates: dict[str, Any]) -> dict[str, Any]:
+def update_state(root: Path, updates: dict[str, Any], *, expected_stage: str | None = None,
+                 expected_version: int | None = None) -> dict[str, Any]:
     state_file, lock_file = state_paths(root)
     if "stage" in updates and updates["stage"] not in STAGE_ORDER:
         raise ValueError(
@@ -96,7 +117,14 @@ def update_state(root: Path, updates: dict[str, Any]) -> dict[str, Any]:
         )
     with CrossPlatformLock(lock_file, timeout_sec=30.0):
         doc = load_state(root)
+        if expected_stage is not None and doc["stage"] != expected_stage:
+            raise ValueError("Stage changed while controller was evaluating the gate")
+        if expected_version is not None and doc.get("state_version", 0) != expected_version:
+            raise ValueError("State changed while controller was evaluating the gate")
+        if is_managed_agent() and any(k in updates and updates[k] != doc.get(k) for k in ("stage", "gate_decision")):
+            raise ValueError("Managed agents cannot change stage or gate_decision; return artifacts to the orchestrator")
         doc.update(updates)
+        doc["state_version"] = int(doc.get("state_version") or 0) + 1
         doc["last_updated"] = utc_now_iso()
         atomic_write_json(state_file, doc)
         return doc
@@ -123,6 +151,8 @@ def main(argv: list[str] | None = None) -> int:
     root = (args.root or find_repo_root()).resolve()
 
     if args.cmd == "init":
+        if is_managed_agent():
+            parser.error("Managed agents cannot reset research state")
         state_file, lock_file = state_paths(root)
         with CrossPlatformLock(lock_file, timeout_sec=30.0):
             doc = dict(DEFAULT_STATE)

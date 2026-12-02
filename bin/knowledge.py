@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Shared paper cache, verified knowledge store, and claim-grounding engine.
+"""Shared paper cache, candidate knowledge store, and structural evidence checker.
 
 Prevents duplicate PDF reading / redundant LLM work across projects, tracks knowledge
-freshness, and enforces source grounding before self-generated hypotheses enter proposals.
+freshness, and separates proposed hypotheses from attested assertions.
 """
 
 from __future__ import annotations
@@ -37,6 +37,7 @@ from lit_fetch import (
     parse_bibtex_entries,
 )
 from pdf_extract import _slugify, extract_pdf
+from research_contracts import validate_evidence, local_artifact, load_claims
 
 VAGUE_SOURCES = {"", "memory", "self", "llm", "guess", "unknown", "none", "n/a", "tbd"}
 
@@ -202,8 +203,18 @@ def add_verified_fact(
     source: str,
     kind: str = "paper",
     tags: list[str] | None = None,
+    evidence: list[dict[str, Any]] | None = None,
+    status: str = "unverified",
 ) -> dict[str, Any]:
-    """Store a source-grounded fact in shared/knowledge/facts.jsonl."""
+    """Store a candidate fact; supporting a claim requires an attested exact quote."""
+    if status not in {"unverified", "supported", "refuted", "inconclusive"}:
+        raise ValueError("Invalid evidence status")
+    if status in {"supported", "refuted"}:
+        if not evidence:
+            raise ValueError("Supported/refuted facts need attested evidence")
+        errors = [error for item in evidence for error in validate_evidence(root, item)]
+        if errors:
+            raise ValueError("; ".join(errors))
     clean_claim = re.sub(r"\s+", " ", claim).strip()
     clean_source = source.strip()
     if len(clean_claim) < 8:
@@ -226,7 +237,8 @@ def add_verified_fact(
         "claim": clean_claim,
         "source": clean_source,
         "kind": kind,
-        "status": "verified",
+        "status": status,
+        "evidence": evidence or [],
         "tags": sorted(set(t.strip().lower() for t in (tags or []) if t.strip())),
         "project": root.name,
         "updated_at": utc_now_iso(),
@@ -250,7 +262,7 @@ def lookup_knowledge(
     max_age_days: int = 180,
     limit: int = 8,
 ) -> dict[str, Any]:
-    """Search shared paper index, verified facts, and meta playbooks with freshness flags."""
+    """Search shared papers, candidate/attested facts and playbooks; freshness is only age."""
     paths = _shared_paths(root)
     q_toks = _title_tokens(query)
 
@@ -269,13 +281,19 @@ def lookup_knowledge(
             papers_hits.append({
                 "score": sc,
                 "age_days": age,
-                "fresh": True if age is None else age <= max_age_days,
+                "fresh": age is not None and age <= max_age_days,
                 **rec,
             })
     papers_hits.sort(key=lambda x: x["score"], reverse=True)
 
     facts_hits: list[dict[str, Any]] = []
     for rec in read_jsonl(paths["facts_path"]):
+        rec = dict(rec)
+        if rec.get("status") in {"verified", "supported", "refuted"}:
+            ev = rec.get("evidence") or []
+            if not ev or any(validate_evidence(root, item) for item in ev):
+                rec["status"] = "unverified"
+                rec["verification_warning"] = "Legacy/missing/changed evidence; review before reuse"
         blob = f"{rec.get('claim', '')} {rec.get('source', '')} {' '.join(rec.get('tags') or [])}"
         sc = _score(blob)
         if sc > 0:
@@ -283,7 +301,7 @@ def lookup_knowledge(
             facts_hits.append({
                 "score": sc,
                 "age_days": age,
-                "fresh": True if age is None else age <= max_age_days,
+                "fresh": age is not None and age <= max_age_days,
                 **rec,
             })
     facts_hits.sort(key=lambda x: x["score"], reverse=True)
@@ -368,7 +386,7 @@ def verify_claim(
     high_prior = any(h["overlap"] >= 0.55 for h in online_hits + bib_hits)
     has_internal_fact = bool(local_hits["facts"] or local_hits["papers"])
     if high_prior:
-        status = "DUPLICATE_OR_PRIOR_ART"
+        status = "RELATED_WORK_FOUND"
     elif has_internal_fact:
         status = "INTERNAL_MATCH"
     else:
@@ -383,7 +401,7 @@ def verify_claim(
         f"- **Checked At:** `{utc_now_iso()}`",
         "",
         "## Internal Cache Hits",
-        f"- Shared papers: {len(local_hits['papers'])} | Verified facts: {len(local_hits['facts'])} | Playbooks: {len(local_hits['playbooks'])} | Project BibTeX: {len(bib_hits)} | Past Runs: {len(traj_hits)}",
+        f"- Shared papers: {len(local_hits['papers'])} | Candidate/attested facts: {len(local_hits['facts'])} | Playbooks: {len(local_hits['playbooks'])} | Project BibTeX: {len(bib_hits)} | Past Runs: {len(traj_hits)}",
     ]
     for p in local_hits["papers"][:3]:
         lines.append(f"  - [PAPER fresh={p['fresh']}] {p['title']} (`{p.get('digest_path')}`)")
@@ -405,6 +423,8 @@ def verify_claim(
 
     return {
         "status": status,
+        "verified": False,
+        "scope": "Lexical retrieval only; inspect original sources for truth, entailment and novelty.",
         "claim": claim,
         "report_path": report_rel,
         "local": local_hits,
@@ -415,31 +435,61 @@ def verify_claim(
     }
 
 
-def check_doc_grounding(doc_path: Path) -> dict[str, Any]:
+def check_doc_grounding(doc_path: Path, root: Path | None = None) -> dict[str, Any]:
     """Scan Markdown notes/proposals for unverified hypotheses or unsourced metric claims."""
     if not doc_path.is_file():
         raise FileNotFoundError(f"Markdown file not found: {doc_path}")
 
-    source_re = re.compile(r"\[(?:SOURCE|VERIFIED[^\]]*):|\\cite|arxiv:|doi:|https?://|\[exp:", re.IGNORECASE)
-    self_tag_re = re.compile(r"\[(?:SELF-GENERATED|HYPOTHESIS|UNVERIFIED)\]", re.IGNORECASE)
+    root = root or next((p for p in doc_path.resolve().parents if (p / 'research_state.json').is_file()), doc_path.resolve().parent.parent)
+    claims, claim_errors = load_claims(root)
+    hypothesis_re = re.compile(r"\[(?:SELF-GENERATED|HYPOTHESIS|UNVERIFIED)\]", re.IGNORECASE)
     numeric_claim_re = re.compile(r"(?:\b(?:SOTA|outperform|baseline|mAP|IoU|PSNR|SSIM|Acc|F1)\b.*\d|\d+(?:\.\d+)?%)", re.IGNORECASE)
 
-    flagged: list[dict[str, Any]] = []
+    flagged: list[dict[str, Any]] = [{"line": 0, "reason": error} for error in claim_errors]
+    in_table = False
     for lineno, raw in enumerate(doc_path.read_text(encoding="utf-8", errors="replace").splitlines(), 1):
+        if '\\begin{tabular}' in raw:
+            in_table = True
+        if in_table:
+            if '\\end{tabular}' in raw:
+                in_table = False
+            continue  # paper_audit checks every table cell via table_sources.json
         s = raw.strip()
         if not s or s.startswith(("#", ">", "<!--")) or "---" in s:
             continue
-        has_src = bool(source_re.search(s))
-        if self_tag_re.search(s) and not has_src:
-            flagged.append({"line": lineno, "reason": "self_generated_unverified", "text": s[:140]})
-        elif numeric_claim_re.search(s) and not has_src and not s.startswith("| Method"):
-            flagged.append({"line": lineno, "reason": "metric_or_sota_without_source", "text": s[:140]})
+        reasons = []
+        for source in re.findall(r"\[SOURCE:\s*([^\]]+)\]", s, re.IGNORECASE):
+            try:
+                local_artifact(root, source.strip())
+            except ValueError as exc:
+                reasons.append(str(exc))
+        for run_id in re.findall(r"\[VERIFIED-RUN:\s*([^\]]+)\]", s, re.IGNORECASE):
+            runs = read_jsonl(root / 'experiments/trajectory.jsonl')
+            if not any(r.get('run_id') == run_id.strip() and r.get('returncode') == 0 and not r.get('anomalies') for r in runs):
+                reasons.append("VERIFIED-RUN target missing or failed")
+        ids = re.findall(r"\[CLAIM:(C\d+)\]", s)
+        for ident in ids:
+            item = claims.get(ident)
+            if not item:
+                reasons.append(f"Unknown claim {ident}")
+            elif item['statement'] not in s:
+                reasons.append(f"{ident}: document statement differs from registered claim")
+            elif item.get('kind') not in {'hypothesis', 'definition', 'configuration'} and item.get('status') != 'supported':
+                reasons.append(f"{ident}: assertion has no supported evidence")
+        if hypothesis_re.search(s):
+            if not ids or not any(claims.get(i, {}).get('kind') == 'hypothesis' for i in ids):
+                reasons.append("Hypothesis needs CLAIM ID and falsification criteria; no citation required for a proposed test")
+        elif numeric_claim_re.search(s) or re.search(r"always converg|global optimum|guarantee|state.of.the.art|first (?:method|work)", s, re.IGNORECASE):
+            if not ids:
+                reasons.append("Assertion needs a typed CLAIM record with attested evidence")
+        for reason in reasons:
+            flagged.append({"line": lineno, "reason": reason, "text": s[:140]})
 
     return {"file": str(doc_path), "passed": len(flagged) == 0, "flagged_count": len(flagged), "flagged": flagged}
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="Shared paper cache, verified knowledge store, and claim checker.")
+    parser = argparse.ArgumentParser(description="Shared paper cache, candidate knowledge store, and evidence checker.")
     parser.add_argument("--root", type=Path, default=None)
     sub = parser.add_subparsers(dest="cmd", required=True)
 
@@ -455,13 +505,15 @@ def main(argv: list[str] | None = None) -> int:
     p_ing.add_argument("--tags", default="")
     p_ing.add_argument("--refresh", action="store_true")
 
-    p_fact = sub.add_parser("add-fact", help="Save a verified fact (source required)")
+    p_fact = sub.add_parser("add-fact", help="Save a candidate fact; supported status requires reviewed evidence")
     p_fact.add_argument("--claim", required=True)
     p_fact.add_argument("--source", required=True)
     p_fact.add_argument("--kind", default="paper", choices=["paper", "web", "experiment", "proof"])
     p_fact.add_argument("--tags", default="")
+    p_fact.add_argument("--status", default="unverified", choices=["unverified", "supported", "refuted", "inconclusive"])
+    p_fact.add_argument("--evidence", type=Path, help="JSON array of artifact/hash/locator/quote/reviewer attestations")
 
-    p_look = sub.add_parser("lookup", help="Search shared papers, verified facts, and playbooks")
+    p_look = sub.add_parser("lookup", help="Search shared papers, candidate/attested facts and playbooks")
     p_look.add_argument("query", nargs="?", default="")
     p_look.add_argument("--max-age-days", type=int, default=180)
     p_look.add_argument("--limit", type=int, default=8)
@@ -498,7 +550,8 @@ def main(argv: list[str] | None = None) -> int:
     if args.cmd == "add-fact":
         tags = [t.strip() for t in args.tags.split(",") if t.strip()]
         try:
-            rec = add_verified_fact(root, claim=args.claim, source=args.source, kind=args.kind, tags=tags)
+            evidence = json.loads(args.evidence.read_text(encoding="utf-8")) if args.evidence else None
+            rec = add_verified_fact(root, claim=args.claim, source=args.source, kind=args.kind, tags=tags, status=args.status, evidence=evidence)
         except Exception as exc:
             print(f"knowledge error: {exc}", file=sys.stderr)
             return 1
@@ -517,7 +570,7 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.cmd == "check-doc":
         doc_p = args.doc if args.doc.is_absolute() else (root / args.doc)
-        res = check_doc_grounding(doc_p)
+        res = check_doc_grounding(doc_p, root)
         print(json.dumps(res, indent=2, ensure_ascii=False))
         return 0 if res["passed"] else 1
 

@@ -35,6 +35,7 @@ import project        # noqa: E402
 import skill_bridge   # noqa: E402
 import state          # noqa: E402
 import sync_agents    # noqa: E402
+import _bench_fixtures as fixtures
 from src import sanity as cv_sanity  # noqa: E402
 
 
@@ -236,7 +237,7 @@ class TestExpRunnerEvalGuardAndAudit(TempWorkspaceMixin, unittest.TestCase):
         eval_file = ws / "src" / "eval_fn.py"
         eval_file.write_text(
             "import json, os, pathlib\n"
-            "pathlib.Path(os.environ['CV_LAB_METRICS_PATH']).write_text(json.dumps({'val_map': 42.5, 'params_m': 10.0}))\n",
+            "pathlib.Path(os.environ['CV_LAB_METRICS_PATH']).write_text(json.dumps({'val_map': 42.5, 'params_m': 10.0, 'flops_g': 20, 'epochs': 10}))\n",
             encoding="utf-8",
         )
         eval_guard.lock_eval(ws, ["src/eval_fn.py"])
@@ -249,7 +250,7 @@ class TestExpRunnerEvalGuardAndAudit(TempWorkspaceMixin, unittest.TestCase):
         # Restore & re-verify
         eval_file.write_text(
             "import json, os, pathlib\n"
-            "pathlib.Path(os.environ['CV_LAB_METRICS_PATH']).write_text(json.dumps({'val_map': 42.5, 'params_m': 10.0}))\n",
+            "pathlib.Path(os.environ['CV_LAB_METRICS_PATH']).write_text(json.dumps({'val_map': 42.5, 'params_m': 10.0, 'flops_g': 20, 'epochs': 10}))\n",
             encoding="utf-8",
         )
         rc_base = exp_runner.run_experiment(
@@ -259,10 +260,12 @@ class TestExpRunnerEvalGuardAndAudit(TempWorkspaceMixin, unittest.TestCase):
             eval_cmd=[sys.executable, "src/eval_fn.py"],
             is_baseline=True,
             require_eval_lock=True,
+            fair_budget=True, seeds=[0, 1, 2], protocol_file=fixtures.protocol(ws, 'baseline'),
             metric_key="val_map",
         )
         self.assertEqual(rc_base, 0)
         self.assertTrue(state.load_state(ws)["baseline_reproduced"])
+        baseline_id = _common.read_jsonl(ws / 'experiments/trajectory.jsonl')[-1]['run_id']
 
         # 4. Unfair budget cheat rejected
         rc_cheat = exp_runner.run_experiment(
@@ -276,14 +279,17 @@ class TestExpRunnerEvalGuardAndAudit(TempWorkspaceMixin, unittest.TestCase):
         self.assertNotEqual(rc_cheat, 0)
 
         # 5. Multi-seed run passes and updates state
+        seed_script = ws / 'src/fixture_candidate.py'
+        seed_script.write_text("import json, os, pathlib; s=int(os.environ['CV_LAB_SEED']); pathlib.Path(os.environ['CV_LAB_METRICS_PATH']).write_text(json.dumps({'val_map': 45.0 + 0.2*s, 'params_m': 10.2, 'flops_g': 20, 'epochs': 10}))", encoding='utf-8')
         rc_ms = exp_runner.run_experiment(
             ws,
             "h1",
-            [sys.executable, "-c", "import json, os, pathlib; s=int(os.environ['CV_LAB_SEED']); pathlib.Path(os.environ['CV_LAB_METRICS_PATH']).write_text(json.dumps({'val_map': 45.0 + 0.2*s, 'params_m': 10.2}))"],
+            [sys.executable, str(seed_script)],
             require_baseline=True,
             fair_budget=True,
             seeds=[0, 1, 2],
             metric_key="val_map",
+            protocol_file=fixtures.protocol(ws, 'candidate', baseline_id),
         )
         self.assertEqual(rc_ms, 0)
         doc = state.load_state(ws)
@@ -313,6 +319,7 @@ class TestExpRunnerEvalGuardAndAudit(TempWorkspaceMixin, unittest.TestCase):
         self.assertTrue(any("gate_decision" in e for e in errs_pending))
 
         state.main(["--root", str(ws), "gate", "GO"])
+        fixtures.paper_sources(ws, baseline_id, doc['best_run_id'])
         passed_ok, errs_ok, _ = paper_audit.audit_paper(ws, strict_rigor=True)
         self.assertTrue(passed_ok, msg=f"errs={errs_ok}")
 
@@ -429,9 +436,10 @@ class TestSyncSanityAndBenchmark(TempWorkspaceMixin, unittest.TestCase):
         self.assertEqual(new_st, "method")
 
         # Round 1 NO-GO -> Rebuttal -> Round 2 GO stops early (2/3 rounds)
+        (ws / 'paper/main.tex').write_text('Synthetic paper input.', encoding='utf-8')
         converge_critic = (
-            "import pathlib; r={round}; "
-            "pathlib.Path(r'{out_file}').write_text('D1:3\\nVERDICT: NO-GO\\n' if r==1 else 'D1:4.5 D2:4.2\\nVERDICT: GO\\n')"
+            "import json, pathlib; r={round}; "
+            "pathlib.Path(r'{out_file}').write_text('VERDICT: NO-GO' if r==1 else json.dumps(dict(scores=dict(D1=4,D2=4,D3=4,D4=4,D5=4,D6=4),issues=[],recommendation='GO')))"
         )
         res_go = orchestrator.run_debate(
             ws,
@@ -577,11 +585,11 @@ class TestSyncSanityAndBenchmark(TempWorkspaceMixin, unittest.TestCase):
             "elif stage == 'gap_analysis':\n"
             "    (root / 'literature' / 'gap_analysis.md').write_text('# Gaps\\n\\nBounded IoU gap clearly isolated.\\n')\n"
             "elif stage == 'method':\n"
-            "    (root / 'method' / 'proposal.md').write_text('# Proposal\\n\\nChanging loss scaling raises val_map by 2 points.\\n')\n"
+            "    (root / 'method' / 'proposal.md').write_text('# Proposal\\n\\n[HYPOTHESIS] [CLAIM:C1] Toy hypothesis.\\n')\n"
             "    (root / 'method' / 'math_proofs.md').write_text('# Proofs\\n\\nGradient bounded by 1 for all bbox inputs.\\n')\n"
+            "    (root / 'method' / 'claims.json').write_text(json.dumps(dict(claims=[dict(id='C1',kind='hypothesis',status='unverified',statement='Toy hypothesis.',falsification=dict(metric='val_map',comparison='baseline',failure_rule='gain <= 0'))])))\n"
             "elif stage == 'critic_gate':\n"
-            "    (root / 'method' / 'critic_review.md').write_text('## Critic Review\\n\\nD1=4 D2=4 D3=4 D4=4 D5=4 D6=4\\nVERDICT: GO\\n', encoding='utf-8')\n"
-            "    st['gate_decision'] = 'GO'\n"
+            "    (root / 'method' / 'critic_review.md').write_text(json.dumps(dict(scores=dict(D1=4,D2=4,D3=4,D4=4,D5=4,D6=4),issues=[],recommendation='GO')), encoding='utf-8')\n"
             "st_p.write_text(json.dumps(st, indent=2), encoding='utf-8')\n",
             encoding="utf-8",
         )
@@ -705,7 +713,7 @@ class TestSyncSanityAndBenchmark(TempWorkspaceMixin, unittest.TestCase):
             source="arXiv:2501.09999",
             tags=["iou"],
         )
-        self.assertEqual(fact["status"], "verified")
+        self.assertEqual(fact["status"], "unverified")
 
         look_fresh = knowledge.lookup_knowledge(proj_b, "Bounded IoU", max_age_days=30)
         self.assertTrue(look_fresh["papers"] and look_fresh["facts"])
@@ -725,7 +733,8 @@ class TestSyncSanityAndBenchmark(TempWorkspaceMixin, unittest.TestCase):
             )
         ]
         ver_dup = knowledge.verify_claim(proj_a, "Bounded IoU optimization for object detection", online=True, fetchers=[fake_fetcher])
-        self.assertEqual(ver_dup["status"], "DUPLICATE_OR_PRIOR_ART")
+        self.assertEqual(ver_dup["status"], "RELATED_WORK_FOUND")
+        self.assertFalse(ver_dup['verified'])
         self.assertTrue((proj_a / ver_dup["report_path"]).is_file())
 
         prop_doc = proj_a / "method" / "proposal.md"
@@ -745,6 +754,9 @@ class TestSyncSanityAndBenchmark(TempWorkspaceMixin, unittest.TestCase):
             "[SELF-GENERATED] Test bounded IoU scaling hypothesis [VERIFIED-RUN: exp:h1].\n",
             encoding="utf-8",
         )
+        self.assertFalse(knowledge.check_doc_grounding(prop_doc)["passed"])
+        fixtures.claims(proj_a)
+        prop_doc.write_text('# Proposal\n\n[SELF-GENERATED] [CLAIM:C1] Changing the toy loss may improve validation score.\n', encoding='utf-8')
         self.assertTrue(knowledge.check_doc_grounding(prop_doc)["passed"])
 
         # 4. Fast vs Strict audit mode in orchestrator
@@ -765,8 +777,13 @@ class TestSyncSanityAndBenchmark(TempWorkspaceMixin, unittest.TestCase):
         ok_fast3, _, errs_fast3 = orchestrator.advance_stage(proj_a, audit_mode="fast")
         self.assertTrue(ok_fast3, msg=str(errs_fast3))
         ok_fast4, _, errs_fast4 = orchestrator.advance_stage(proj_a, audit_mode="fast")
-        self.assertTrue(ok_fast4, msg=str(errs_fast4))
-        self.assertEqual(state.load_state(proj_a)["stage"], "baseline")
+        self.assertFalse(ok_fast4, msg='Fast still needs structured D4 review')
+        self.assertEqual(state.load_state(proj_a)["stage"], "critic_gate")
+        for rel in ('literature/gap_analysis.md', 'method/math_proofs.md'):
+            (proj_a / rel).write_text('Synthetic review input, not a scientific assertion.', encoding='utf-8')
+        fixtures.review(proj_a)
+        state.update_state(proj_a, {'gate_decision': 'GO'})
+        self.assertTrue(orchestrator.advance_stage(proj_a, audit_mode='fast')[0])
 
         # Explicit NO-GO still routes critic_gate back to method even in fast mode!
         state.update_state(proj_a, {"stage": "critic_gate", "gate_decision": "NO-GO"})

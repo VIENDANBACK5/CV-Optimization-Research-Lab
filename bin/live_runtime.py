@@ -83,9 +83,13 @@ class RunHeartbeat:
 
     def emit(self, event_type: str, status: str | None = None, **kwargs: Any) -> None:
         from live_events import emit_event
-        emit_event(self.root, agent=self.agent, source=self.source, session_id=self.session_id,
-                   instance_id=self.instance_id, pid=self.process.pid if self.process else os.getpid(),
-                   event_type=event_type, status=status, task=self.task, **kwargs)
+        try:
+            emit_event(self.root, agent=self.agent, source=self.source, session_id=self.session_id,
+                       instance_id=self.instance_id, pid=self.process.pid if self.process else os.getpid(),
+                       event_type=event_type, status=status, task=self.task, **kwargs)
+        except (OSError, TimeoutError, ValueError):
+            # Losing telemetry must not leak or kill an already-started child process.
+            pass
 
     def __enter__(self) -> "RunHeartbeat":
         self.emit("ProcessStart", "RUNNING")
@@ -118,15 +122,21 @@ def run_tracked(cmd: list[str], root: Path, *, source: str, agent: str, task: st
                 env: dict[str, str] | None = None, live_log: Path | None = None) -> tuple[int, bool, str]:
     """Subprocess execution with real heartbeats and optional immediately readable log."""
     child_env = dict(os.environ if env is None else env)
+    from state import is_managed_agent
+    if is_managed_agent():
+        child_env["CV_LAB_MANAGED_AGENT"] = "1"
     session_id = child_env.get("CV_LAB_SESSION_ID") or uuid.uuid4().hex
     process_instance = uuid.uuid4().hex
     child_env.update(CV_LAB_SESSION_ID=session_id, CV_LAB_INSTANCE_ID=process_instance, CV_LAB_AGENT_ID=agent)
     child_env.setdefault("PYTHONUNBUFFERED", "1")
+    log_target = live_log
+    if log_target is None and capture_output:
+        log_target = root / ".locks" / "agent_logs" / f"{instance_key(source, session_id, process_instance)}.log"
     log_file = None
     start_offset = 0
-    if live_log is not None:
-        live_log.parent.mkdir(parents=True, exist_ok=True)
-        log_file = live_log.open("ab")
+    if log_target is not None:
+        log_target.parent.mkdir(parents=True, exist_ok=True)
+        log_file = log_target.open("ab")
         start_offset = log_file.tell()
     try:
         proc = subprocess.Popen(cmd, cwd=str(root), env=child_env,
@@ -145,14 +155,20 @@ def run_tracked(cmd: list[str], root: Path, *, source: str, agent: str, task: st
                 timed_out = True
                 pulse.error = f"Vượt thời hạn {timeout} giây"
                 proc.kill()
-                output, _ = proc.communicate()
+                if log_file:
+                    proc.wait()
+                else:
+                    output, _ = proc.communicate()
             except BaseException:
                 proc.kill()
-                proc.communicate()
+                if log_file:
+                    proc.wait()
+                else:
+                    proc.communicate()
                 raise
         if log_file:
             log_file.close()
-            with live_log.open("rb") as reader:
+            with log_target.open("rb") as reader:
                 reader.seek(start_offset)
                 output = reader.read().decode("utf-8", "replace")
         if timed_out:

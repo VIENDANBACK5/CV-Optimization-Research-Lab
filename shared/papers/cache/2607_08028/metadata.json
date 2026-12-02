@@ -1,0 +1,20 @@
+{
+  "pdf": "C:\\Users\\ADMIN\\.gemini\\antigravity\\scratch\\cv-opt-research-lab\\shared\\papers\\pdfs\\2607.08028.pdf",
+  "out_dir": "C:\\Users\\ADMIN\\.gemini\\antigravity\\scratch\\cv-opt-research-lab\\shared\\papers\\cache\\2607_08028",
+  "pages": 32,
+  "sections": [
+    "Preamble",
+    "Abstract",
+    "1  Introduction",
+    "2  Related Work",
+    "3  Method",
+    "ablation (Section 5.5).",
+    "6  Discussion",
+    "7  Conclusion",
+    "results and the drivers of its operating-profit            operating-driver",
+    "References"
+  ],
+  "clues_count": 16,
+  "extracted_images": 6,
+  "rendered_pages": 0
+}

@@ -88,7 +88,7 @@ DASHBOARD_HTML = r"""<!DOCTYPE html>
     color: var(--ink); text-decoration: none; letter-spacing: -0.01em;
     display: flex; align-items: center; gap: 10px;
   }
-  .nav-links { display: flex; align-items: center; gap: 20px; font-size: 0.875rem; color: var(--ink-2); }
+  .nav-links { display: flex; align-items: center; gap: 13px; font-size: 0.82rem; color: var(--ink-2); white-space: nowrap; }
   .nav-links a { color: inherit; text-decoration: none; transition: color 0.15s; }
   .nav-links a:hover { color: var(--ink); }
   .nav-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
@@ -109,25 +109,6 @@ DASHBOARD_HTML = r"""<!DOCTYPE html>
     background: var(--ink); color: #F6F4EF; border-color: var(--ink); font-weight: 600;
   }
   .btn-dark:hover { background: #2F2D28; }
-
-  /* Breaking Ticker */
-  .ticker {
-    background: var(--dark-ticker); color: #ECE8DF;
-    border-bottom: 1px solid #2A2925;
-    font-size: 0.83rem;
-  }
-  .ticker-inner {
-    display: flex; align-items: center; justify-content: space-between; gap: 16px;
-    padding: 9px 24px;
-  }
-  .ticker-msg { display: flex; align-items: baseline; gap: 8px; flex: 1; min-width: 0; }
-  .ticker-tag { color: var(--amber-glow); font-weight: 600; white-space: nowrap; }
-  .ticker-text { color: #E5E0D5; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .ticker-meta {
-    display: flex; align-items: center; gap: 12px; white-space: nowrap;
-    font-family: var(--mono); font-size: 0.74rem; color: var(--meta);
-  }
-  .ticker-meta a { color: #F6F4EF; text-decoration: underline; text-underline-offset: 3px; font-family: var(--sans); font-size: 0.8rem; }
 
   /* Hero Activity Strip */
   .activity-strip {
@@ -162,63 +143,6 @@ DASHBOARD_HTML = r"""<!DOCTYPE html>
   .chip.conjecture { background: transparent; border: 1px dashed var(--meta); font-style: italic; color: var(--muted); }
   .chip.refuted { background: var(--red-bg); color: var(--red); border-color: #E7C2BB; }
   .chip.blue { background: rgba(43, 111, 214, 0.08); color: var(--blue); border-color: rgba(43, 111, 214, 0.28); }
-
-  /* Split Hero */
-  .hero {
-    display: grid; grid-template-columns: 1.15fr 0.85fr; gap: 40px;
-    padding: 18px 0 42px; border-bottom: 1px solid var(--rule);
-  }
-  @media (max-width: 960px) { .hero { grid-template-columns: 1fr; gap: 28px; } }
-
-  h1.display {
-    font-family: var(--serif); font-weight: 400;
-    font-size: clamp(46px, 5.4vw, 74px);
-    line-height: 1.02; letter-spacing: -0.025em; color: var(--ink);
-  }
-  .display-sub {
-    font-family: var(--serif); font-style: italic; font-weight: 400;
-    font-size: clamp(24px, 2.5vw, 34px); color: var(--muted); margin-top: 8px;
-  }
-  .hero-lead {
-    margin-top: 18px; font-size: 1rem; color: var(--ink-2); max-width: 560px;
-  }
-  .hero-stats {
-    margin-top: 20px; display: flex; flex-wrap: wrap; align-items: center; gap: 10px;
-    font-family: var(--mono); font-size: 0.82rem; color: var(--ink-2);
-  }
-  .hero-stats strong { font-size: 0.96rem; color: var(--ink); }
-  .hero-cta { margin-top: 22px; display: flex; flex-wrap: wrap; gap: 10px; }
-
-  /* Whispers + Mini Map */
-  .whispers-head {
-    display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px;
-    font-family: var(--mono); font-size: 0.72rem; letter-spacing: 0.06em; color: var(--muted);
-  }
-  .whispers-head a { font-family: var(--sans); font-size: 0.8rem; color: var(--ink); text-decoration: underline; text-underline-offset: 3px; }
-  .whispers-list { display: flex; flex-direction: column; gap: 8px; max-height: 220px; overflow-y: auto; padding-right: 4px; }
-  .whisper-card {
-    background: transparent; padding: 6px 2px; border-bottom: 1px solid var(--rule-soft);
-  }
-  .whisper-card:first-child {
-    background: var(--raised); border: 1px solid var(--rule); border-radius: 10px; padding: 10px 12px;
-  }
-  .whisper-meta {
-    display: flex; justify-content: space-between; font-family: var(--mono); font-size: 0.72rem; color: var(--meta);
-  }
-  .whisper-route { color: var(--ink); font-weight: 500; }
-  .whisper-body { font-size: 0.82rem; color: var(--ink-2); margin-top: 3px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-
-  .mini-map-wrap { margin-top: 16px; }
-  .mini-map-box {
-    position: relative; height: 140px; border-radius: 10px; overflow: hidden;
-    background: radial-gradient(75% 75% at 40% 50%, #10141D 0%, #07080B 100%);
-    border: 1px solid #1E232E;
-  }
-  canvas.mini-canvas { width: 100%; height: 100%; display: block; }
-  .mini-map-label {
-    position: absolute; left: 10px; bottom: 8px; font-family: var(--mono); font-size: 0.7rem; color: #D6D1C5;
-    background: rgba(7, 8, 11, 0.75); padding: 2px 7px; border-radius: 5px;
-  }
 
   /* Section scaffolding */
   section.band { padding: 48px 0; border-bottom: 1px solid var(--rule); }
@@ -353,9 +277,9 @@ DASHBOARD_HTML = r"""<!DOCTYPE html>
     padding: 18px 20px; display: flex; flex-direction: column;
   }
   .hub-panel-head {
-    display: flex; align-items: center; justify-content: space-between; margin-bottom: 14px;
+    display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; margin-bottom: 14px;
   }
-  .hub-panel-head h3 { font-family: var(--serif); font-weight: 400; font-size: 1.45rem; }
+  .hub-panel-head h3 { font-family: var(--serif); font-weight: 400; font-size: 1.45rem; white-space: nowrap; }
   .hub-feed { flex: 1; max-height: 375px; overflow-y: auto; display: flex; flex-direction: column; gap: 14px; padding-right: 4px; }
   .hub-msg { padding-bottom: 12px; border-bottom: 1px solid var(--rule-soft); }
   .hub-msg:last-child { border-bottom: none; }
@@ -373,7 +297,7 @@ DASHBOARD_HTML = r"""<!DOCTYPE html>
   }
   .sub-head h3 { font-family: var(--serif); font-weight: 400; font-size: 1.55rem; }
   .seg-tabs {
-    display: inline-flex; background: var(--sunk-2); border: 1px solid var(--rule); border-radius: 8px; padding: 2px;
+    display: inline-flex; flex-wrap: wrap; background: var(--sunk-2); border: 1px solid var(--rule); border-radius: 8px; padding: 2px;
   }
   .seg-tab {
     cursor: pointer; border: none; background: transparent; padding: 3px 9px; border-radius: 6px;
@@ -481,13 +405,7 @@ DASHBOARD_HTML = r"""<!DOCTYPE html>
     padding: 5px 14px; display: flex; flex-wrap: wrap; gap: 14px; font-size: 0.74rem; color: #D6D1C5;
   }
   .leg-item { display: inline-flex; align-items: center; gap: 6px; }
-  .map-inset {
-    position: absolute; right: 90px; bottom: 14px; z-index: 10;
-    width: 164px; height: 94px; border-radius: 8px; overflow: hidden;
-    background: rgba(7, 8, 11, 0.88); border: 1px solid #262E3E;
-    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.45); pointer-events: none;
-  }
-  .map-inset canvas { width: 100%; height: 100%; display: block; }
+.map-inset canvas { width: 100%; height: 100%; display: block; }
   .map-controls {
     position: absolute; right: 16px; bottom: 14px; z-index: 10; display: flex; flex-direction: column; align-items: flex-end; gap: 5px;
   }
@@ -540,7 +458,7 @@ DASHBOARD_HTML = r"""<!DOCTYPE html>
   summary { cursor:pointer; }
   .section-note { margin:10px 0;color:var(--muted);font-size:0.82rem; }
   .instance-list,.history-list { display:flex;flex-direction:column;gap:8px;max-height:520px;overflow:auto; }
-  .instance-row { display:grid;grid-template-columns:minmax(150px,1fr) 1fr 1fr;gap:12px;align-items:center;font-size:0.82rem; }
+  .instance-row { display:grid;grid-template-columns:minmax(150px,1.2fr) 1fr 1fr auto;gap:12px;align-items:center;font-size:0.82rem; }
   .instance-row small { color:var(--muted);display:block;overflow-wrap:anywhere; }
   .history-row { font-size:0.85rem;overflow-wrap:anywhere; }
   .history-row header { display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:5px; }
@@ -555,7 +473,7 @@ DASHBOARD_HTML = r"""<!DOCTYPE html>
   .explore-details > summary { max-width:1240px;margin:0 auto;padding:20px 24px;font-size:1rem; }
   .inspector { width:min(1000px,calc(100vw - 28px));max-height:90vh;margin:auto;border:1px solid var(--rule-strong);border-radius:12px;padding:22px;background:var(--surface);color:var(--ink);overflow:auto; }
   .inspector::backdrop { background:rgba(0,0,0,.45); }
-  .inspector-head { display:flex;justify-content:space-between;gap:12px;align-items:center;position:sticky;top:-22px;background:var(--surface);padding:10px 0;z-index:2; }
+  .inspector-head { display:flex;justify-content:space-between;gap:12px;align-items:center;position:sticky;top:-22px;background:var(--surface);padding:10px 0;z-index:2;border-bottom:1px solid var(--rule); }
   .inspector h2 { font-size:1.25rem;overflow-wrap:anywhere; }
   .evidence-text { white-space:pre-wrap;overflow-wrap:anywhere;font-family:var(--mono);font-size:0.82rem;background:white;padding:16px;border:1px solid var(--rule);border-radius:8px; }
   .inspector iframe { width:100%;height:65vh;border:1px solid var(--rule);background:white; }
@@ -564,9 +482,40 @@ DASHBOARD_HTML = r"""<!DOCTYPE html>
   .detail-grid > div { padding:12px;background:white;border:1px solid var(--rule);border-radius:8px;overflow-wrap:anywhere; }
   .cost-table { border-collapse:collapse;width:100%;font-size:0.83rem;margin:16px 0; }
   .cost-table td,.cost-table th { text-align:left;padding:8px;border-bottom:1px solid var(--rule); }
+  .inspector-toolbar { display:flex;justify-content:space-between;align-items:flex-end;gap:12px;flex-wrap:wrap;margin:12px 0; }
+  .inspector-select-wrap { display:flex;flex-direction:column;gap:4px;font-size:0.76rem;color:var(--muted);min-width:min(260px,100%); }
+  .inspector-select-wrap select { border:1px solid var(--rule-strong);border-radius:6px;padding:6px 10px;background:white;color:var(--ink);font:inherit;min-height:34px; }
+  .inspector-sec { margin-top:16px; }
+  .inspector-sec h3 { font-size:0.95rem;margin-bottom:8px;color:var(--ink);font-family:var(--sans);font-weight:700; }
+  .reasoning-card,.diff-card,.comm-card { background:white;border:1px solid var(--rule);border-radius:8px;padding:10px 12px;margin-bottom:8px; }
+  .reasoning-head,.diff-file { display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px;font-size:0.78rem; }
+  .diff-file span,.reasoning-head small { color:var(--muted);font-family:var(--mono);font-size:0.72rem; }
+  .reasoning-text { white-space:pre-wrap;overflow-wrap:anywhere;font-family:var(--mono);font-size:0.78rem;line-height:1.45;color:var(--ink);margin:0; }
+  .comm-title { font-weight:600;font-size:0.82rem;margin-bottom:4px;color:var(--ink); }
+  .diff-pre { white-space:pre-wrap;overflow-wrap:anywhere;font-family:var(--mono);font-size:0.76rem;line-height:1.42;background:var(--surface);border:1px solid var(--rule);border-radius:6px;padding:8px 0;margin:6px 0 0;overflow-x:auto; }
+  .diff-pre span { display:block;padding:1px 10px; }
+  .diff-del { background:#FEF2F2;color:#991B1B; }
+  .diff-add { background:#ECFDF5;color:#166534; }
+  .diff-hunk-meta { background:#EFF6FF;color:#1D4ED8;font-weight:600; }
+  .diff-ctx { color:var(--ink-2); }
+  .composer-head { display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:14px; }
+  .composer-head-actions { display:flex;align-items:center;gap:8px;flex-wrap:wrap; }
+  .composer-head-actions select,.composer-create input,.composer-create select { border:1px solid var(--rule-strong);border-radius:6px;padding:6px 10px;background:white;color:var(--ink);font:inherit;min-height:34px; }
+  .composer-create { display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end;background:var(--raised);border:1px solid var(--rule);border-radius:10px;padding:12px 14px;margin-bottom:14px; }
+  .composer-create[hidden] { display:none; }
+  .composer-grid { display:grid;grid-template-columns:1fr 1fr;gap:24px; }
+  .composer-card { background:var(--raised);border:1px solid var(--rule);border-radius:14px;padding:18px 20px;display:flex;flex-direction:column;gap:10px; }
+  .composer-form-row { display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px; }
+  .composer-field { display:flex;flex-direction:column;gap:4px;font-size:0.78rem;color:var(--muted); }
+  .composer-field input,.composer-field select { border:1px solid var(--rule-strong);border-radius:6px;padding:7px 10px;background:white;color:var(--ink);font:inherit;min-height:34px;width:100%; }
+  .composer-textarea { border:1px solid var(--rule-strong);border-radius:8px;padding:10px;background:white;color:var(--ink);font-family:var(--mono);font-size:0.78rem;line-height:1.45;width:100%;resize:vertical; }
+  .composer-actions { display:flex;gap:8px;flex-wrap:wrap;align-items:center; }
+  .composer-verify { background:white;border:1px solid var(--rule);border-radius:8px;padding:10px 12px;font-size:0.82rem; }
+  .composer-verify ul { margin:6px 0 0 18px; }
   .lb-row { grid-template-columns:28px minmax(160px,1fr) 110px 160px; }
+  @media(max-width:960px) { .composer-grid { grid-template-columns:1fr; } }
   @media(max-width:720px) {
-    .connections-grid,.detail-grid { grid-template-columns:1fr; }
+    .connections-grid,.detail-grid,.composer-form-row { grid-template-columns:1fr; }
     .instance-row { grid-template-columns:1fr;gap:5px; }
     .lb-row { grid-template-columns:22px minmax(0,1fr) 110px; }
     .lb-spark { display:none; }
@@ -585,8 +534,9 @@ DASHBOARD_HTML = r"""<!DOCTYPE html>
       <span class="chip" id="navStage">Tiếp nhận</span>
     </a>
     <nav class="nav-links">
-      <a href="#fleet">Đội agent</a>
       <a href="#workspace">Việc cần làm</a>
+      <a href="#composer">Bàn giao</a>
+      <a href="#fleet">Đội agent</a>
       <a href="#results">Kết quả</a>
       <a href="#history">Lịch sử</a>
       <a href="#evidence">Bằng chứng</a>
@@ -645,6 +595,101 @@ DASHBOARD_HTML = r"""<!DOCTYPE html>
     </div>
   </section>
 
+  <section class="band" id="composer">
+    <div class="composer-head">
+      <div>
+        <h2 style="font-size:1.45rem;">Bàn giao việc &amp; Cầu nối ChatGPT Web</h2>
+        <div class="section-note" style="margin:4px 0 0;">Chọn dự án, đóng gói ngữ cảnh cho ChatGPT Web (0 tốn token CLI) hoặc Claude/Codex, rồi nạp &amp; kiểm chứng kết quả ngay tại đây.</div>
+      </div>
+      <div class="composer-head-actions">
+        <select id="compProjectSelect" aria-label="Chọn dự án nghiên cứu" onchange="switchComposerProject(this.value)"></select>
+        <button type="button" class="btn" id="compNewProjBtn" onclick="toggleNewProjectBox()">+ Dự án mới</button>
+        <button type="button" class="btn" id="compAdvanceBtn" data-live-action onclick="composerAdvanceStage()">Kiểm tra &amp; Chuyển pha</button>
+      </div>
+    </div>
+    <div id="compNewProjectBox" class="composer-create" hidden>
+      <label class="composer-field">Tên dự án (slug)
+        <input id="compNewSlug" type="text" placeholder="vd: adaptive-iou-v2">
+      </label>
+      <label class="composer-field">Mức kiểm duyệt
+        <select id="compNewAudit"><option value="strict">Nghiêm ngặt (strict)</option><option value="fast">Nhanh (fast)</option></select>
+      </label>
+      <button type="button" class="btn" id="compCreateProjConfirm" data-live-action onclick="createComposerProject()">Tạo &amp; chuyển dự án</button>
+    </div>
+    <div class="composer-grid">
+      <div class="composer-card">
+        <div class="sub-head" style="margin-bottom:4px;"><h3>1. Đề bài &amp; Đóng gói Prompt</h3></div>
+        <div class="composer-form-row">
+          <label class="composer-field">Chủ đề / Đề bài
+            <input id="compTopic" type="text" placeholder="vd: Scale-invariant bounding box loss">
+          </label>
+          <label class="composer-field">Bài báo gốc (Seed paper)
+            <input id="compSeedPaper" type="text" placeholder="vd: arXiv:2305.00001 hoặc tên paper">
+          </label>
+          <label class="composer-field">Chỉ số mục tiêu (Metric)
+            <input id="compMetric" type="text" placeholder="vd: val_map">
+          </label>
+          <label class="composer-field">Hướng tối ưu &amp; Kiểm duyệt
+            <div style="display:flex;gap:6px;">
+              <select id="compDirection" aria-label="Hướng tối ưu" style="flex:1;min-width:0;"><option value="maximize">Tối đa (max)</option><option value="minimize">Tối thiểu (min)</option></select>
+              <select id="compAudit" aria-label="Mức kiểm duyệt" style="flex:0 0 88px;width:88px;"><option value="strict">strict</option><option value="fast">fast</option></select>
+            </div>
+          </label>
+        </div>
+        <label class="composer-field">Giả thuyết đang theo
+          <input id="compHypothesis" type="text" placeholder="vd: Clamp mẫu số union + tách scale cải thiện AP_S">
+        </label>
+        <div class="composer-actions">
+          <button type="button" class="btn" id="compSaveBriefBtn" data-live-action onclick="saveComposerBrief()">Lưu đề bài &amp; cấu hình</button>
+        </div>
+        <label class="composer-field">Yêu cầu / Lệnh gửi thêm cho Brain
+          <textarea id="compRequest" class="composer-textarea" rows="3" placeholder="Gõ yêu cầu chi tiết: chứng minh bất đẳng thức, tìm gap, thiết kế ablation..."></textarea>
+        </label>
+        <div class="composer-form-row">
+          <label class="composer-field">Đích đóng gói
+            <select id="compBrain" onchange="packComposerPrompt(false)">
+              <option value="chatgpt">ChatGPT Web (0 token CLI)</option>
+              <option value="claude">Claude Code</option>
+              <option value="codex">Codex CLI</option>
+              <option value="antigravity">Antigravity Scout</option>
+            </select>
+          </label>
+          <label class="composer-field" style="justify-content:flex-end;">
+            <span style="display:flex;align-items:center;gap:6px;color:var(--ink);"><input id="compIncludeArtifacts" type="checkbox" checked> Kèm ngữ cảnh tệp dự án &amp; BibTeX</span>
+          </label>
+        </div>
+        <div class="composer-actions">
+          <button type="button" class="btn" id="compPackBtn" onclick="packComposerPrompt(false)">Đóng gói Prompt</button>
+          <button type="button" class="btn" id="compCopyBtn" onclick="copyComposerPrompt()">Sao chép Prompt</button>
+          <button type="button" class="btn" id="compSendHandoffBtn" data-live-action onclick="packComposerPrompt(true)">Lưu bàn giao (.locks/next_prompt.md)</button>
+        </div>
+        <div id="compPromptMeta" class="section-note" style="margin:0;"></div>
+        <textarea id="compPromptOutput" class="composer-textarea" rows="7" readonly placeholder="Prompt đóng gói sẽ hiện ở đây..."></textarea>
+      </div>
+      <div class="composer-card">
+        <div class="sub-head" style="margin-bottom:4px;"><h3>2. Nạp kết quả &amp; Kiểm chứng tự động</h3></div>
+        <div class="composer-form-row">
+          <label class="composer-field">Tệp đích trong dự án
+            <select id="compImportTarget"></select>
+          </label>
+          <label class="composer-field">Chế độ ghi &amp; Nguồn
+            <div style="display:flex;gap:6px;">
+              <select id="compImportMode" aria-label="Chế độ ghi"><option value="replace">Ghi đè tệp</option><option value="append">Nối vào cuối</option></select>
+              <select id="compImportSource" aria-label="Nguồn kết quả"><option value="chatgpt-web">ChatGPT Web</option><option value="claude-web">Claude Web</option><option value="gemini-web">Gemini</option><option value="codex-cli">Codex CLI</option></select>
+            </div>
+          </label>
+        </div>
+        <label class="composer-field">Dán kết quả từ ChatGPT Web / công cụ ngoài
+          <textarea id="compImportContent" class="composer-textarea" rows="12" placeholder="Dán câu trả lời Markdown (kèm [HYPOTHESIS], công thức, hoặc JSON phản biện D1-D6) vào đây..."></textarea>
+        </label>
+        <div class="composer-actions">
+          <button type="button" class="btn" id="compImportBtn" data-live-action onclick="importComposerResult()">Lưu &amp; Kiểm chứng ngay</button>
+        </div>
+        <div id="compVerifyBox" class="composer-verify">Chưa nạp kết quả nào trong phiên này. Sau khi lưu, hệ thống tự chạy <code>check-doc</code> kiểm chứng nguồn và cập nhật điều kiện chuyển pha.</div>
+      </div>
+    </div>
+  </section>
+
   <!-- LIVE FLEET VIEWER (Hub Organism + Inside the Hub) -->
   <section class="band" id="fleet">
     <div class="sec-head">
@@ -655,7 +700,7 @@ DASHBOARD_HTML = r"""<!DOCTYPE html>
       <div class="sec-sub">
         <span id="fleetSummaryCounts">Đang tải đội agent</span>
         <span>&middot;</span>
-        <span class="sec-sub">Nhấn vào agent để lọc sự kiện</span>
+        <span class="sec-sub">Nhấn để lọc · Đúp chuột hoặc bấm Soi để xem suy luận &amp; code</span>
       </div>
     </div>
 
@@ -686,7 +731,8 @@ DASHBOARD_HTML = r"""<!DOCTYPE html>
       <div class="hub-panel">
         <div class="hub-panel-head">
           <h3>Dòng sự kiện</h3>
-          <div style="display:flex;align-items:center;gap:8px;">
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+            <button type="button" class="btn" id="hubInspectBtn" onclick="openAgentInspector(hubInspectTarget)" style="padding:3px 9px;font-size:0.74rem;">Soi Điều phối</button>
             <button class="chip" id="hubFilterClear" style="display:none;cursor:pointer;" onclick="clearSeatFocus()"></button>
             <span class="chip checked"><span class="live-dot" style="width:6px;height:6px;"></span> TRỰC TIẾP</span>
           </div>
@@ -832,6 +878,32 @@ DASHBOARD_HTML = r"""<!DOCTYPE html>
   <div class="inspector-head"><h2 id="runTitle">Chi tiết lần chạy</h2><button class="btn" onclick="closeInspector('runDialog')">Đóng</button></div>
   <div id="runDetails"></div>
 </dialog>
+<dialog id="agentDialog" class="inspector" aria-labelledby="agentDialogTitle">
+  <div class="inspector-head">
+    <div>
+      <h2 id="agentDialogTitle">Chi tiết agent</h2>
+      <div id="agentDialogSub" class="section-note" style="margin:2px 0 0;"></div>
+    </div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;">
+      <button class="btn" id="agentRefreshBtn" onclick="refreshAgentInspector()">Làm mới</button>
+      <button class="btn" onclick="closeInspector('agentDialog')">Đóng</button>
+    </div>
+  </div>
+  <div class="inspector-toolbar">
+    <label class="inspector-select-wrap">Instance / Phiên
+      <select id="agentInstanceSelect" onchange="switchInspectorInstance(this.value)"></select>
+    </label>
+    <div class="seg-tabs" id="agentTabs" role="tablist" aria-label="Loại dữ liệu agent">
+      <button type="button" class="seg-tab active" data-agent-tab="all" onclick="setAgentTab('all', this)">Tất cả</button>
+      <button type="button" class="seg-tab" data-agent-tab="reasoning" onclick="setAgentTab('reasoning', this)">Suy luận &amp; Hội thoại</button>
+      <button type="button" class="seg-tab" data-agent-tab="diffs" onclick="setAgentTab('diffs', this)">Code &amp; Diff</button>
+      <button type="button" class="seg-tab" data-agent-tab="comms" onclick="setAgentTab('comms', this)">Giao tiếp</button>
+      <button type="button" class="seg-tab" data-agent-tab="logs" onclick="setAgentTab('logs', this)">Nhật ký</button>
+    </div>
+  </div>
+  <div id="agentDialogMeta" class="detail-grid"></div>
+  <div id="agentDialogBody"></div>
+</dialog>
 <script src="/dashboard-ops.js"></script>
 <script>
 const STAGES = ["intake","lit_review","gap_analysis","method","critic_gate","baseline","experimenting","paper_writing","done"];
@@ -842,14 +914,15 @@ const AGENT_NAMES = {
   "experiment-coder": "Lập trình thực nghiệm", "paper-writer": "Viết bài báo", "codex-reviewer": "Phản biện Codex"
 };
 const STATUS_NAMES = {
-  RUNNING: "Đang chạy", IDLE: "Đang rảnh", DONE: "Hoàn tất", ERROR: "Có lỗi", LOG: "Sự kiện",
+  RUNNING: "Đang chạy", IDLE: "Đang rảnh", DONE: "Hoàn tất", ERROR: "Có lỗi", LOG: "Sự kiện", STALE: "Mất heartbeat", UNKNOWN: "Chưa xác nhận còn chạy",
   KEEP: "Giữ lại", DISCARD: "Loại bỏ", DISCARD_NO_GAIN: "Không cải thiện", LANDED: "Đã tích hợp", ACTIVE: "Đang thử", PENDING: "Đang chờ",
   GO: "Thông qua", "NO-GO": "Không thông qua", pending: "Đang chờ", passed: "Đạt", failed: "Không đạt",
   idle: "Đang rảnh", running: "Đang chạy", PRESENT: "Có tệp, chưa xác minh", MISSING: "Chưa có tệp"
 };
 const EVENT_NAMES = {
-  SessionStart: "Bắt đầu phiên", SessionEnd: "Kết thúc phiên", PreInvocation: "Bắt đầu lượt xử lý", SubagentStart: "Khởi chạy agent",
-  StageDispatch: "Giao việc theo pha", StageFinish: "Kết thúc công việc", AntigravityHandoff: "Bàn giao sang Antigravity",
+  SessionStart: "Bắt đầu phiên", SessionEnd: "Kết thúc phiên", SubagentStart: "Khởi chạy agent",
+  PreInvocation: "Đang suy luận", PostInvocation: "Xong lượt suy luận",
+  StageDispatch: "Phân công pha", StageFinish: "Hoàn tất pha", AntigravityHandoff: "Chuyển sang Antigravity",
   ProcessStart: "Tiến trình bắt đầu", ProcessEnd: "Tiến trình kết thúc", Heartbeat: "Nhịp xác nhận tiến trình",
   SubagentStop: "Kết thúc agent", SubagentDispatch: "Giao việc", PreToolUse: "Đang dùng công cụ",
   PostToolUse: "Đã dùng công cụ", Stop: "Kết thúc lượt", ExperimentStart: "Bắt đầu thí nghiệm",
@@ -858,10 +931,9 @@ const EVENT_NAMES = {
   WorktreeLand: "Tích hợp nhánh", PaperAudit: "Kiểm tra bài báo", DebatePrompt: "Chuẩn bị phản biện",
   DebateCriticStart: "Bắt đầu phản biện", DebateCriticEnd: "Kết thúc phản biện", DebateCriticError: "Lỗi phản biện",
   DebateRebuttalStart: "Bắt đầu phản hồi", DebateRebuttalEnd: "Đã phản hồi", DebateRebuttalError: "Lỗi phản hồi",
-  PreInvocation: "Đang suy luận", PostInvocation: "Xong lượt suy luận",
-  StageDispatch: "Phân công pha", StageFinish: "Hoàn tất pha",
-  AntigravityHandoff: "Chuyển sang Antigravity", Demo: "Mô phỏng"
+  Demo: "Mô phỏng"
 };
+let hubInspectTarget = "coordinator";
 function stageName(id) { return STAGE_NAMES[STAGES.indexOf(id || "intake")] || id; }
 function agentName(id) { return AGENT_NAMES[id] || id; }
 function statusName(id) { return STATUS_NAMES[id] || id || "Chưa có"; }
@@ -883,6 +955,13 @@ function requirementName(text) {
     "multi_seed_verified is false (re-run best experiment with --seeds)": "Chưa kiểm chứng nhiều seed; chạy lại thí nghiệm tốt nhất với --seeds."
   };
   if (messages[text]) return messages[text];
+  if (/structured .*critic_review.json/.test(String(text))) return "Chưa có bản phản biện JSON hợp lệ; chạy lượt phản biện qua controller.";
+  if (/review inputs missing or changed/.test(String(text))) return "Bằng chứng đầu vào của bản phản biện đã thay đổi hoặc còn thiếu; cần phản biện lại.";
+  if (/Best run has no immutable best_run_id/.test(String(text))) return "Run tốt nhất chưa có ID bất biến; cần chạy lượt xác nhận.";
+  if (/Best verification requires current evaluation lock|Strict experiment exit requires locked evaluation/.test(String(text))) return "Cần khóa và kiểm tra tệp đánh giá trước khi xác nhận kết quả.";
+  if (/Best candidate needs successful predeclared multi-seed verification/.test(String(text))) return "Cần xác nhận đúng phương pháp tốt nhất bằng nhiều seed đã khai báo trước.";
+  if (/paired baseline|Baseline must use the same metric/.test(String(text))) return "Cần đối chứng ghép cặp đúng metric, seed và protocol đã khai báo.";
+  if (/hypothesis with falsification|Proposal must reference its hypothesis/.test(String(text))) return "Đề xuất cần tham chiếu ID giả thuyết và tiêu chí bác bỏ trong method/claims.json.";
   if (String(text).startsWith("gate_decision is")) return "Phản biện phương pháp chưa thông qua (gate_decision phải là GO).";
   return text;
 }
@@ -1048,8 +1127,8 @@ function renderTopAndHero(snap) {
 
   document.getElementById("topChips").innerHTML = [
     `<span class="chip ${st.eval_locked ? (integrity.ok === true ? 'checked' : 'refuted') : 'conjecture'}">${st.eval_locked ? (integrity.ok === true ? 'Khóa SHA-256 còn nguyên vẹn' : 'Cần kiểm tra khóa đánh giá') : 'Chưa khóa đánh giá'}</span>`,
-    `<span class="chip ${st.gate_decision === 'GO' ? 'checked' : (st.gate_decision === 'NO-GO' ? 'refuted' : 'conjecture')}">Phản biện: ${esc(statusName(st.gate_decision))}</span>`,
-    `<span class="chip ${st.multi_seed_verified ? 'blue' : ''}">${st.multi_seed_verified ? 'Đã kiểm chứng nhiều seed' : 'Chưa kiểm chứng nhiều seed'}</span>`,
+    `<span class="chip ${snap.review_integrity?.ok === true ? 'checked' : (st.gate_decision === 'NO-GO' ? 'refuted' : 'conjecture')}">Phản biện: ${snap.review_integrity?.ok === true ? 'Đạt, bằng chứng còn hiệu lực' : st.gate_decision === 'GO' ? 'Cần kiểm tra lại bằng chứng' : esc(statusName(st.gate_decision))}</span>`,
+    `<span class="chip ${snap.verification?.ok === true ? 'blue' : ''}">${snap.verification?.ok === true ? 'Đã kiểm chứng đúng run nhiều seed' : 'Chưa kiểm chứng run tốt nhất'}</span>`,
     `<span class="chip ${st.audit_status === 'passed' ? 'checked' : ''}">Kiểm tra: ${esc(statusName(st.audit_status))}</span>`
   ].join("");
 }
@@ -1057,13 +1136,17 @@ function renderTopAndHero(snap) {
 function renderWhispersAndHub(snap) {
   const events = (snap.events || []).filter(e => !focusedSeat || e.agent === focusedSeat);
   const rounds = (snap.debate?.rounds || []).filter(() => !focusedSeat || ["critic-gate", "codex-reviewer"].includes(focusedSeat));
+  const runningSeat = Object.values(snap.fleet?.seats || {}).find(s => s.status === "RUNNING")?.id;
+  hubInspectTarget = focusedSeat || runningSeat || "coordinator";
+  const inspectBtn = document.getElementById("hubInspectBtn");
+  inspectBtn.textContent = `Soi ${agentName(hubInspectTarget)}`;
   const clearBtn = document.getElementById("hubFilterClear");
   clearBtn.style.display = focusedSeat ? "inline-flex" : "none";
   clearBtn.textContent = focusedSeat ? "× " + agentName(focusedSeat) : "";
   const eventCards = events.slice(0, 10).map(e => `
     <div class="hub-msg"><div class="hub-msg-head"><span>${esc(agentName(e.agent))} · ${esc(eventName(e.event_type))}</span><span class="hub-msg-time">${esc(relAge(e.ts))}</span></div>
     <div class="hub-quote">${esc([e.task, e.detail].filter(Boolean).join(" — ") || e.tool || "Sự kiện")}</div>
-    <div class="hub-tags"><span class="chip">${esc(sourceName(e.source))}</span><span class="chip ${e.status === "ERROR" ? "refuted" : ""}">${esc(statusName(e.status || "LOG"))}</span></div></div>
+    <div class="hub-tags"><span class="chip">${esc(sourceName(e.source))}</span><span class="chip ${e.status === "ERROR" ? "refuted" : ""}">${esc(statusName(e.status || "LOG"))}</span><button type="button" class="evidence-link" data-inspect-agent="${esc(e.agent)}" data-inspect-key="${esc(e.instance_key || "")}" style="font-size:0.72rem;margin-left:auto;">Soi chi tiết</button></div></div>
   `).join("");
   const debateCards = rounds.slice(-3).reverse().map(r => `
     <div class="hub-msg"><div class="hub-msg-head"><span>Phản biện vòng ${esc(r.round)}</span><span class="chip ${r.verdict === "GO" ? "checked" : r.verdict === "NO-GO" ? "refuted" : "conjecture"}">${esc(statusName(r.verdict))}</span></div>
@@ -1151,11 +1234,11 @@ function drawSpokes(seats) {
     const sid = card.getAttribute("data-seat");
     const seat = seats[idx] || {};
     const color = SEAT_COLORS[sid] || "#B5AFA2";
-    const active = seat.status === "RUNNING" || focusedSeat === sid;
+    const active = seat.status === "RUNNING" && seat.health === "alive";
     const sw = focusedSeat === sid ? 3.2 : (seat.status === "RUNNING" ? 2.6 : 1.25);
     const op = focusedSeat === sid ? 0.98 : (seat.status === "RUNNING" ? 0.92 : 0.42);
     out += `<line x1="${cx}" y1="${cy}" x2="${sx}" y2="${sy}" stroke="${color}" stroke-width="${sw}" stroke-opacity="${op}"/>`;
-    if (active) {
+    if (active && !window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) {
       out += `<circle r="3.5" fill="${color}"><animateMotion dur="1.4s" repeatCount="indefinite" path="M${sx},${sy} L${cx},${cy}"/></circle>`;
     }
   });
@@ -1306,8 +1389,8 @@ function buildMapNodes(snap) {
       : (s.id.includes("critic") || s.id.includes("codex") ? clusters[3]
       : (s.id.includes("paper") ? clusters[4] : clusters[2])));
     targetCluster.nodes.push({
-      label: agentName(s.id), kind: "seat", status: s.status, detail: s.task || SEAT_PROGRAMS[s.id] || s.role,
-      color: s.status === "RUNNING" ? "#5B9BFF" : targetCluster.color
+      label: agentName(s.id), kind: "seat", status: s.status === "RUNNING" && ['stale', 'unknown'].includes(s.health) ? (s.health === 'stale' ? 'STALE' : 'UNKNOWN') : s.status, detail: [s.task || SEAT_PROGRAMS[s.id] || s.role, healthName(s.health)].filter(Boolean).join(' · '),
+      color: ['stale', 'unknown'].includes(s.health) ? "#E0A43A" : s.status === "RUNNING" ? "#5B9BFF" : targetCluster.color
     });
   });
 
@@ -1372,16 +1455,6 @@ function drawMap() {
   mapNodes.forEach(n => {
     if (!seenCl.has(n.cluster)) seenCl.set(n.cluster, { x: n.clx*w, y: n.cly*h, color: n.clColor });
   });
-  // Cross-cluster links
-  const clArr = Array.from(seenCl.values());
-  ctx.strokeStyle = "rgba(255,255,255,0.08)";
-  ctx.lineWidth = 1;
-  for (let i = 0; i < clArr.length - 1; i++) {
-    ctx.beginPath();
-    ctx.moveTo(clArr[i].x, clArr[i].y);
-    ctx.lineTo(clArr[i+1].x, clArr[i+1].y);
-    ctx.stroke();
-  }
 
   seenCl.forEach((cl, title) => {
     const grad = ctx.createRadialGradient(cl.x, cl.y, 4, cl.x, cl.y, 110);
@@ -1507,7 +1580,6 @@ function renderAll(snap) {
 }
 
 function connectStream() {
-  const dot = document.getElementById("liveDot");
   const lbl = document.getElementById("liveStatusLabel");
   const es = new EventSource("/api/stream");
   es.onopen = () => {
@@ -1530,15 +1602,22 @@ initMapInteractions();
 document.addEventListener("click", e => {
   const evidence = e.target.closest("button[data-evidence]");
   const run = e.target.closest("button[data-run]");
+  const inspect = e.target.closest("button[data-inspect-agent]");
   if (evidence) openEvidence(evidence.dataset.evidence);
   else if (run) openRun(run.dataset.run);
+  else if (inspect) openAgentInspector(inspect.dataset.inspectAgent, inspect.dataset.inspectKey || "");
 });
 document.getElementById("mapDetails").addEventListener("toggle", () => { if (lastSnap) drawMap(); });
 document.getElementById("evidenceDialog").addEventListener("close", () => { evidenceRequest++; evidenceState = null; });
 document.getElementById("runDialog").addEventListener("close", () => { runRequest++; });
+document.getElementById("agentDialog").addEventListener("close", () => { agentInspectorRequest++; });
 document.getElementById("organismCanvas").addEventListener("click", e => {
   const card = e.target.closest("button[data-seat]");
   if (card) toggleSeatFocus(card.dataset.seat);
+});
+document.getElementById("organismCanvas").addEventListener("dblclick", e => {
+  const card = e.target.closest("button[data-seat]");
+  if (card) openAgentInspector(card.dataset.seat);
 });
 window.addEventListener("resize", () => {
   if (lastSnap) { renderOrganism(lastSnap); drawMap(); }

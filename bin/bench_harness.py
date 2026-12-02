@@ -39,6 +39,7 @@ import paper_audit   # noqa: E402
 import plot_results  # noqa: E402
 import state         # noqa: E402
 import sync_agents   # noqa: E402
+import _bench_fixtures as fixtures
 
 
 def _make_temp_lab() -> Path:
@@ -102,8 +103,9 @@ def run_benchmark() -> dict[str, Any]:
         check("orchestrator_lit_gap_flow", (st_lit, st_gap, st_method) == ("lit_review", "gap_analysis", "method"))
 
         # 3. Critic NO-GO -> method routing -> GO
-        (ws / "method" / "proposal.md").write_text("## Hypothesis\nUse smooth bounded IoU term.\n", encoding="utf-8")
+        (ws / "method" / "proposal.md").write_text("## Hypothesis\n[HYPOTHESIS] [CLAIM:C1] Changing the toy loss may improve validation score.\n", encoding="utf-8")
         (ws / "method" / "math_proofs.md").write_text("Gradient bounded by 1.0 under eps=1e-6.\n", encoding="utf-8")
+        fixtures.claims(ws)
         _, st_cg, _ = orchestrator.advance_stage(ws)
         (ws / "method" / "critic_review.md").write_text("- Bug: Missing zero-area check.\nVERDICT: NO-GO\n", encoding="utf-8")
         state.main(["--root", str(ws), "gate", "NO-GO"])
@@ -111,6 +113,7 @@ def run_benchmark() -> dict[str, Any]:
         _, st_cg2, _ = orchestrator.advance_stage(ws)
         (ws / "method" / "critic_review.md").write_text("All corner cases bounded.\nVERDICT: GO\n", encoding="utf-8")
         state.main(["--root", str(ws), "gate", "GO"])
+        fixtures.review(ws)
         _, st_base, _ = orchestrator.advance_stage(ws)
         check("critic_nogo_and_go_routing", (st_cg, st_back, st_cg2, st_base) == ("critic_gate", "method", "critic_gate", "baseline"))
 
@@ -120,7 +123,7 @@ def run_benchmark() -> dict[str, Any]:
             "import json, os, pathlib\n"
             "val = float(os.environ.get('FAKE_VAL', '42.0'))\n"
             "p = pathlib.Path(os.environ['CV_LAB_METRICS_PATH'])\n"
-            "p.write_text(json.dumps({'val_map': val, 'params_m': 10.0, 'flops_g': 20.0}))\n",
+            "p.write_text(json.dumps({'val_map': val, 'params_m': 10.0, 'flops_g': 20.0, 'epochs': 10}))\n",
             encoding="utf-8",
         )
         git_lab.run_git(ws, ["add", "-A"], check=True)
@@ -149,6 +152,7 @@ def run_benchmark() -> dict[str, Any]:
             [sys.executable, "-c", "print('train baseline')"],
             eval_cmd=[sys.executable, "src/eval_metric.py"],
             is_baseline=True,
+            seeds=[0, 1, 2], fair_budget=True, protocol_file=fixtures.protocol(ws, 'baseline'),
             metric_key="val_map",
         )
         rc_cheat = exp_runner.run_experiment(
@@ -199,7 +203,7 @@ def run_benchmark() -> dict[str, Any]:
                 "-c",
                 "import json, pathlib; pathlib.Path(r'"
                 + str((ws / "experiments" / "h_good_single" / "metrics.json").as_posix())
-                + "').write_text(json.dumps({'val_map': 44.0, 'params_m': 10.2, 'flops_g': 20.5}))",
+                + "').write_text(json.dumps({'val_map': 44.0, 'params_m': 10.2, 'flops_g': 20.5, 'epochs': 10}))",
             ],
             require_baseline=True,
             fair_budget=True,
@@ -209,16 +213,20 @@ def run_benchmark() -> dict[str, Any]:
 
         seed_script = (
             "import json, os, pathlib; s=int(os.environ['CV_LAB_SEED']); "
-            "pathlib.Path(os.environ['CV_LAB_METRICS_PATH']).write_text(json.dumps({'val_map': 45.0 + 0.1*s, 'params_m': 10.2, 'flops_g': 20.5}))"
+            "pathlib.Path(os.environ['CV_LAB_METRICS_PATH']).write_text(json.dumps({'val_map': 45.0 + 0.1*s, 'params_m': 10.2, 'flops_g': 20.5, 'epochs': 10}))"
         )
+        seed_path = ws / 'src/fixture_candidate.py'
+        seed_path.write_text(seed_script, encoding='utf-8')
+        baseline_id = next(r['run_id'] for r in reversed(orchestrator.read_jsonl(ws / 'experiments/trajectory.jsonl')) if r.get('experiment') == 'baseline' and r.get('returncode') == 0)
         rc_ms = exp_runner.run_experiment(
             ws,
             "h_good",
-            [sys.executable, "-c", seed_script],
+            [sys.executable, str(seed_path)],
             require_baseline=True,
             fair_budget=True,
             seeds=[0, 1, 2],
             metric_key="val_map",
+            protocol_file=fixtures.protocol(ws, 'candidate', baseline_id),
         )
         ms_state = state.load_state(ws)
         check("multi_seed_aggregation", rc_single == 0 and rc_ms == 0 and bool(ms_state.get("multi_seed_verified")))
@@ -257,11 +265,13 @@ def run_benchmark() -> dict[str, Any]:
             "\\end{document}\n",
             encoding="utf-8",
         )
+        fixtures.paper_sources(ws, baseline_id, ms_state['best_run_id'])
         p_fake, errs_fake, _ = paper_audit.audit_paper(ws)
         tex_path.write_text(
             tex_path.read_text(encoding="utf-8").replace("99.9", "45.1"),
             encoding="utf-8",
         )
+        fixtures.review(ws, 'paper')
         p_real, errs_real, _ = paper_audit.audit_paper(ws, strict_rigor=True)
         bib_ok, _, _ = lit_fetch.verify_bibtex(ws / "literature" / "references.bib", tex_path=tex_path)
         check(
@@ -278,9 +288,9 @@ def run_benchmark() -> dict[str, Any]:
 
         # 11. Multi-round cross-agent adversarial debate (NO-GO -> Rebuttal -> GO)
         critic_script = (
-            "import pathlib; "
+            "import json, pathlib; "
             "r={round}; out=pathlib.Path(r'{out_file}'); "
-            "out.write_text(('D1:4 D2:2\\n- [critical] Missing eps\\nVERDICT: NO-GO\\n') if r==1 else ('D1:4.5 D2:4.5\\nFixed eps.\\nVERDICT: GO\\n'))"
+            "out.write_text('VERDICT: NO-GO' if r==1 else json.dumps(dict(scores=dict(D1=4,D2=4,D3=4,D4=4,D5=4,D6=4),issues=[],recommendation='GO')))"
         )
         proposer_script = (
             "import pathlib; "
